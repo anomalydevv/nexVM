@@ -14,6 +14,7 @@
   - `Program.cs` — varsayılan açılış BIOS (`--demo` dönen küp), `--selftest` (21/21 PASS), `--boot <floppy>`, `--bios [rom]` (Bios.rom otomatik bulunur), `--bios-headless <rom> <adım> [tuşlar]`
 - Taşınabilirlik: `Build.bat` (tools/dotnet altına SDK önyükler + derler + Bios.rom + publish\nexVM.exe), `run.bat`, `tools/get-dotnet.ps1`, `.gitignore` (SDK/bin/publish/floppy hariç; Bios.rom + şifreli kasa dahil)
 - Kasa: `coz.bat` -> `auth/auth.ps1` (tuzlu SHA256 parola özeti + AES-256 token; parola dosyada YOK), `sil.bat` (kasa + gh/git kalıntısı siler)
+- Git: main dalı, ilk commit hazır (6ea6d4d), origin=https://github.com/anomalydevv/nexVM.git (repo boş, ilk push bekleniyor; push için ev PC'de coz kurulumu + token gerekir)
   - `SetupMedia/` — harici kurulumcu (ayrı exe): --asm+--shader -> floppy, --bios X_BIOS/bios_main.asmb --bios-out X_BIOS/Bios.rom (etiket haritalı); `samples/demo.*`
   - `X_BIOS/` — guest BIOS, tamamı asmbelly (C# YOK): bios_main.asmb (giriş + 1/2/ok-tușu sekme döngüsü), abi.inc (çağrma kuralı + zero-page + port tablosu), data.asm (İngilizce sabit dizeler), drivers.asm (kbd/metin/print_u16/sysinfo/plot/hline/vline/pal_red/pal_ega), UI.asm (yatay siyah-kırmızı putpixel gradyan + krem zemin + 2 sekme + sayısal SystemInfo + boş Boot)
 - Bellek haritası: 0x0000-0x1FFF RAM çipi, 0x0200 program, 0xFE00-0xFEFF MMIO, 0xFFFC RESET, 0xFFFE IRQ

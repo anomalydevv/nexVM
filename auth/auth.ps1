@@ -40,11 +40,11 @@ if ($Mode -eq "setup") {
   Write-Host "== Ilk kurulum (bu bilgisayarda bir kez) =="
   $p1 = Read-Plain "Yeni sifre"
   $p2 = Read-Plain "Yeni sifre (tekrar)"
-  if ($p1 -ne $p2) { Write-Host "Eslesmedi."; exit 1 }
+  if ($p1 -cne $p2) { Write-Host "Eslesmedi."; exit 1 }
   if ($p1.Length -lt 8) { Write-Host "En az 8 karakter."; exit 1 }
   $t1 = Read-Plain "GitHub token (ghp_...)"
   $t2 = Read-Plain "GitHub token (tekrar)"
-  if ($t1 -ne $t2) { Write-Host "Eslesmedi."; exit 1 }
+  if ($t1 -cne $t2) { Write-Host "Eslesmedi."; exit 1 }
   if ([string]::IsNullOrWhiteSpace($t1)) { Write-Host "Bos token olmaz."; exit 1 }
   $salt = New-SaltB64
   Set-Content -Path $VerifierFile -Value ($salt + ":" + (H256($salt + $p1))) -Encoding Ascii -NoNewline
@@ -75,8 +75,15 @@ if (-not (Test-Path $VerifierFile)) { Write-Host "Kurulum yok. Once coz.bat ile 
 if (-not (Test-Path $DataFile)) { Write-Host "Token dosyasi yok."; exit 1 }
 $vf = ((Get-Content $VerifierFile -Raw).Trim()).Split(":")
 $salt = $vf[0]; $vh = $vf[1]
-$pw = Read-Plain "Sifre"
-if ((H256($salt + $pw)) -ne $vh) { Write-Host "Hatali sifre."; exit 1 }
+$pw = $null
+for ($i = 1; $i -le 3; $i++) {
+  $pw = Read-Plain "Sifre"
+  if ((H256($salt + $pw)) -cne $vh) {
+    Write-Host ("Hatali sifre (" + $i + "/3).")
+    $pw = $null
+    if ($i -ge 3) { exit 1 }
+  } else { break }
+}
 $df = ((Get-Content $DataFile -Raw).Trim()).Split(":")
 $iv = [System.Convert]::FromBase64String($df[1])
 $ct = [System.Convert]::FromBase64String($df[2])
