@@ -38,6 +38,9 @@ if ($Mode -eq "auto") {
 if ($Mode -eq "setup") {
   if (Test-Path $VerifierFile) { Write-Host "Zaten kurulu. Degistirmek icin once sil.bat."; exit 1 }
   Write-Host "== Ilk kurulum (bu bilgisayarda bir kez) =="
+  Write-Host "Tokeni ezberlemen/bir yere yazman GEREKMEZ: simdi bir kez yapistir, kasa saklar."
+  Write-Host "Token sayfasi aciliyor (Generate new token (classic), repo yetkili)..."
+  try { Start-Process "https://github.com/settings/tokens/new?scopes=repo&description=nexvm-okul" } catch {}
   $p1 = Read-Plain "Yeni sifre"
   $p2 = Read-Plain "Yeni sifre (tekrar)"
   if ($p1 -cne $p2) { Write-Host "Eslesmedi."; exit 1 }
