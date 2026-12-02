@@ -117,7 +117,7 @@ while ($true) {
     } else { Write-Host "gh kurulu degil (https://cli.github.com)." }
   } elseif ($c -eq "3") {
     Push-Location $RepoRoot
-    try { git -c http.extraHeader="AUTHORIZATION: bearer $token" push }
+    try { git -c http.extraHeader="AUTHORIZATION: bearer $token" push --set-upstream origin HEAD }
     finally { Pop-Location }
   } elseif ($c -eq "0") { break }
 }
