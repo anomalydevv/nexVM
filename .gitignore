@@ -1,0 +1,12 @@
+# SDK (Build.bat ilk calismada tools/dotnet altina indirir, commitlenmez)
+tools/dotnet/
+# Derleme ciktilari
+**/bin/
+**/obj/
+publish/
+# Uretilen disket imaji (SetupMedia samples ile yeniden uretilir)
+*.floppy
+# Kasa gecici dosyalari (sifreli dat + verifier COMMITLENIR, okul PC icin gerekli)
+auth/*.tmp
+auth/plain*
+.vs/

@@ -1,0 +1,22 @@
+# opencode.md
+
+- Görev: C# sanal makine (nexVM) — gerçek bilgisayar mimarisi
+- Mimari (hileler temizlendi):
+  - `Hardware/ISA.cs` — ham binary makine kodu (1/2/3/4 baytlık formatlar), 2 geçişli assembler (label, ORG, DB, SHADER blokları, INCLUDE "dosya" ile çok dosyalı derleme), Decode, cycle tablosu, `.nxb` binary formatı (NXB1+load+entry+len+imaj) + TEST/JE/JNE/JGT/JLT/JGE/JLE (0x2B-0x31), LDX/STX yazmaç-dolaylı (0x32/0x33), SETCR Rn dinamik kalem (0x34), RETURN [v] -> MOV R0,v + RET
+  - `Hardware/Asmbelly.cs` — C-benzeri ön-yüz (seviye korunur, sadece metin üretir): `string`/`char*` (NUL), `var/int/word/byte` + dizi, `func`/`endfunc`, `return` (R0), `if/else`, `while`, mantıksal `&& || ! == != < > <= >=`, `AssembleFile` (INCLUDE önce birleşir)
+  - `Hardware/CPU.cs` — von Neumann: kod bellekte, byte fetch + decode, cycle paced Run (HZ=cycle/sn), 64KB adres alanı, stack sayfası 0x0100/SP 8-bit, RESET 0xFFFC / IRQ 0xFFFE vektörleri, CLI/SEI/RTI, IN/OUT portları + 0xFE00 MMIO aynası + IO slot portları 0x30-0x39 + metin 0x19-0x1D + sistem 0x20-0x27 (RAMKB/VRAMKB/PCT/MODEL/HZKHZ), SHDR shader'ı bellekten okuyup GPU'ya kuyruklar (async); `LoadAsmbelly`, `BootFloppy` (zorunlu 512B: NXF1+0x55AA)
+  - `Hardware/RAM.cs` — düşük 8KB çip (0x0000-0x1FFF: zero-page, stack, değişken)
+  - `Hardware/IO.cs` — 6 slotlu sanal IO, host iletişimi YOK: SLOT0 klavye binary FIFO (0x30/0x31), SLOT1 mouse FIFO (0x32/0x33), SLOT2-5 cihaz (0x34-0x37/0x38), 0x39 CTRL
+  - `Hardware/ROM.cs` — slot cihaz tabanı (cursor'lu okuma, zorunlu bölge); `Hardware/FloppyDisk.cs : ROM` — 1.44MB, NXB1 boot + progLoad/progEntry + progImage + shader, `Slots/SLOT3.os_setup_media.floppy`
+  - `Hardware/GPU.cs` — NGP-1 "Dalga": 1MB VRAM, 16 renk EGA paleti, port/MMIO latch'leri, VBlank/Busy/Pending/Done, sanal çekirdeklerde paralel NDSL-mini shader + donanım metin katmanı (75x50, 8x8 font ROM, saydam overlay, TCMD=2 basar) + VramPct
+  - `Hardware/MotherBoard.cs` — sanal anakart (host yok): CPU/GPU/RAM/slot/ROM bağlar, `InsertBios` (SLOT2'den de okunur), `PowerOn` ROM'u RAM'e gölgeler + RESET (BIOS: NEX-1, 1MHz)
+  - `Hardware/Monitor.cs` — Raylib 1200x800/pixelSize 2, her frame VBLANK palsı + bekleyen shader'ı koşturur; CPU kendi thread'inde, senkron VBLANK ile buluşur
+  - `Program.cs` — varsayılan açılış BIOS (`--demo` dönen küp), `--selftest` (21/21 PASS), `--boot <floppy>`, `--bios [rom]` (Bios.rom otomatik bulunur), `--bios-headless <rom> <adım> [tuşlar]`
+- Taşınabilirlik: `Build.bat` (tools/dotnet altına SDK önyükler + derler + Bios.rom + publish\nexVM.exe), `run.bat`, `tools/get-dotnet.ps1`, `.gitignore` (SDK/bin/publish/floppy hariç; Bios.rom + şifreli kasa dahil)
+- Kasa: `coz.bat` -> `auth/auth.ps1` (tuzlu SHA256 parola özeti + AES-256 token; parola dosyada YOK), `sil.bat` (kasa + gh/git kalıntısı siler)
+  - `SetupMedia/` — harici kurulumcu (ayrı exe): --asm+--shader -> floppy, --bios X_BIOS/bios_main.asmb --bios-out X_BIOS/Bios.rom (etiket haritalı); `samples/demo.*`
+  - `X_BIOS/` — guest BIOS, tamamı asmbelly (C# YOK): bios_main.asmb (giriş + 1/2/ok-tușu sekme döngüsü), abi.inc (çağrma kuralı + zero-page + port tablosu), data.asm (İngilizce sabit dizeler), drivers.asm (kbd/metin/print_u16/sysinfo/plot/hline/vline/pal_red/pal_ega), UI.asm (yatay siyah-kırmızı putpixel gradyan + krem zemin + 2 sekme + sayısal SystemInfo + boş Boot)
+- Bellek haritası: 0x0000-0x1FFF RAM çipi, 0x0200 program, 0xFE00-0xFEFF MMIO, 0xFFFC RESET, 0xFFFE IRQ
+- Portlar: 0x00/0x01 frame, 0x02 vblank, 0x03 irqstat, 0x04 gpustat, 0x05 doneack, 0x10 mode, 0x11 renk, 0x12-0x15 plot XY, 0x16-0x18 palet, 0x19-0x1E metin, 0x20-0x27 sistem, 0x30-0x39 IO slotları
+- Floppy düzeni: [0..511] BOOT NXF1+0x55AA (zorunlu) [512..] progLoad/progEntry/progLen/shaderOff/shaderLen [532..] prog + NUL + shader
+- Durum: derleme OK, selftest 21/21 OK, `--boot Slots/...` OK, BIOS 1494B: headless SystemInfo (SPEED:1000 KHZ, RATIO:100 PCT, USED/FREE sayı, krem zemin, VPIX~235K) + sağ-ok Boot sekmesi OK (varsayılan açılış BIOS, `--demo` küp)

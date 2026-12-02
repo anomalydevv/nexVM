@@ -1,0 +1,46 @@
+// X_BIOS/bios_main.asmb — NEXVM BIOS giriş noktası (guest asmbelly, C# YOK).
+// Anakart PowerOn'da bu imajı RAM'e gölgeler, _start'tan koşar.
+
+JMP _start
+INCLUDE "abi.inc"
+INCLUDE "data.asm"
+INCLUDE "drivers.asm"
+INCLUDE "UI.asm"
+
+func _start:
+  MODE 0x13
+  MOV R1, 0
+  STORE [tab_state], R1
+  CALL redraw_all
+ml:
+  CALL kbd_has
+  if (R0 != 0) {
+    CALL kbd_get
+    STORE [kbd_last], R0
+    if (R0 == 49) {
+      MOV R1, 0
+      STORE [tab_state], R1
+      CALL redraw_all
+    } else {
+    }
+    if (R0 == 50) {
+      MOV R1, 1
+      STORE [tab_state], R1
+      CALL redraw_all
+    } else {
+    }
+    if (R0 == 75) {
+      MOV R1, 0
+      STORE [tab_state], R1
+      CALL redraw_all
+    } else {
+    }
+    if (R0 == 77) {
+      MOV R1, 1
+      STORE [tab_state], R1
+      CALL redraw_all
+    } else {
+    }
+  } else {
+  }
+  JMP ml
