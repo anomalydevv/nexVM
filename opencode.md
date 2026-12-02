@@ -2,7 +2,7 @@
 
 - Görev: C# sanal makine (nexVM) — gerçek bilgisayar mimarisi
 - Mimari (hileler temizlendi):
-  - `Hardware/ISA.cs` — ham binary makine kodu (1/2/3/4 baytlık formatlar), 2 geçişli assembler (label, ORG, DB, SHADER blokları, INCLUDE "dosya" ile çok dosyalı derleme), Decode, cycle tablosu, `.nxb` binary formatı (NXB1+load+entry+len+imaj) + TEST/JE/JNE/JGT/JLT/JGE/JLE (0x2B-0x31), LDX/STX yazmaç-dolaylı (0x32/0x33), SETCR Rn dinamik kalem (0x34), RETURN [v] -> MOV R0,v + RET
+  - `Hardware/ISA.cs` — ham binary makine kodu (1/2/3/4 baytlık formatlar), 2 geçişli assembler (label, ORG, DB, SHADER blokları, INCLUDE "dosya" ile çok dosyalı derleme), Decode, cycle tablosu, `.nxb` binary formatı (NXB1+load+entry+len+imaj) + TEST/JE/JNE/JGT/JLT/JGE/JLE (0x2B-0x31), LDX/STX yazmaç-dolaylı (0x32/0x33), SETCR Rn dinamik kalem (0x34), JMPR dolaylı atlama (0x35), RETURN [v] -> MOV R0,v + RET
   - `Hardware/Asmbelly.cs` — C-benzeri ön-yüz (seviye korunur, sadece metin üretir): `string`/`char*` (NUL), `var/int/word/byte` + dizi, `func`/`endfunc`, `return` (R0), `if/else`, `while`, mantıksal `&& || ! == != < > <= >=`, `AssembleFile` (INCLUDE önce birleşir)
   - `Hardware/CPU.cs` — von Neumann: kod bellekte, byte fetch + decode, cycle paced Run (HZ=cycle/sn), 64KB adres alanı, stack sayfası 0x0100/SP 8-bit, RESET 0xFFFC / IRQ 0xFFFE vektörleri, CLI/SEI/RTI, IN/OUT portları + 0xFE00 MMIO aynası + IO slot portları 0x30-0x39 + metin 0x19-0x1D + sistem 0x20-0x27 (RAMKB/VRAMKB/PCT/MODEL/HZKHZ), SHDR shader'ı bellekten okuyup GPU'ya kuyruklar (async); `LoadAsmbelly`, `BootFloppy` (zorunlu 512B: NXF1+0x55AA)
   - `Hardware/RAM.cs` — düşük 8KB çip (0x0000-0x1FFF: zero-page, stack, değişken)
@@ -16,8 +16,9 @@
 - Kasa: `coz.bat` -> `auth/auth.ps1` (tuzlu SHA256 parola özeti + AES-256 token; parola dosyada YOK), `sil.bat` (kasa + gh/git kalıntısı siler)
 - Git: main dalı, ilk commit hazır (6ea6d4d), origin=https://github.com/anomalydevv/nexVM.git (repo boş, ilk push bekleniyor; push için ev PC'de coz kurulumu + token gerekir)
   - `SetupMedia/` — harici kurulumcu (ayrı exe): --asm+--shader -> floppy, --bios X_BIOS/bios_main.asmb --bios-out X_BIOS/Bios.rom (etiket haritalı); `samples/demo.*`
-  - `X_BIOS/` — guest BIOS, tamamı asmbelly (C# YOK): bios_main.asmb (giriş + 1/2/ok-tușu sekme döngüsü), abi.inc (çağrma kuralı + zero-page + port tablosu), data.asm (İngilizce sabit dizeler), drivers.asm (kbd/metin/print_u16/sysinfo/plot/hline/vline/pal_red/pal_ega), UI.asm (yatay siyah-kırmızı putpixel gradyan + krem zemin + 2 sekme + sayısal SystemInfo + boş Boot)
+  - `X_BIOS/` — guest BIOS, tamamı asmbelly (C# YOK): bios_main.asmb (giriş + 1/2/ok/yukarı/aşağı/giriş), abi.inc (çağrma kuralı + zero-page + port tablosu + boot_sel), data.asm (İngilizce sabit dizeler + slot adları), drivers.asm (kbd/metin/print_u16/sysinfo/plot/hline/vline/pal_red/pal_ega/slot_read/slot_rewind/floppy_boot), UI.asm (yatay siyah-kırmızı putpixel gradyan + krem zemin + 2 sekme + sayısal SystemInfo + floppy listeli Boot + seçim + chain-boot)
+  - `SetupMedia/samples/testos.asmb` — TestOS v1.0 (0x1000, ekrana 5 satır + HLT), `Slots/SLOT3.testos.floppy` [TESTOS] (SLOT4: DEMO disketi)
 - Bellek haritası: 0x0000-0x1FFF RAM çipi, 0x0200 program, 0xFE00-0xFEFF MMIO, 0xFFFC RESET, 0xFFFE IRQ
 - Portlar: 0x00/0x01 frame, 0x02 vblank, 0x03 irqstat, 0x04 gpustat, 0x05 doneack, 0x10 mode, 0x11 renk, 0x12-0x15 plot XY, 0x16-0x18 palet, 0x19-0x1E metin, 0x20-0x27 sistem, 0x30-0x39 IO slotları
 - Floppy düzeni: [0..511] BOOT NXF1+0x55AA (zorunlu) [512..] progLoad/progEntry/progLen/shaderOff/shaderLen [532..] prog + NUL + shader
-- Durum: derleme OK, selftest 21/21 OK, `--boot Slots/...` OK, BIOS 1494B: headless SystemInfo (SPEED:1000 KHZ, RATIO:100 PCT, USED/FREE sayı, krem zemin, VPIX~235K) + sağ-ok Boot sekmesi OK (varsayılan açılış BIOS, `--demo` küp)
+- Durum: derleme OK, selftest 25/25 OK, `--boot Slots/...` OK, BIOS 2283B: headless zincir kanıtı (2 -> Boot, asagi -> SLOT3, giris -> TestOS ekrani + HLT, PC=0x1050), Monitor tus beslemeli (oklar/1/2/giris), varsayılan açılış BIOS (`--demo` küp)
