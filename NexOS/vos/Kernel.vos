@@ -1,0 +1,59 @@
+// NexOS/vos/Kernel.vos — NexOS çekirdek yükleyici v1.0 (Vortex).
+// HDD boot ile 0x4000'e yüklenir. SYSTEM/FONT.BIN -> mutlak 0x6000,
+// SYSTEM/TTY.BIN -> mutlak 0x7000, sonra giriş adresine JMPR.
+// Bulunamazsa metin katmanından hata basıp durur (piksel font olmayabilir).
+// Bilinçli küçük tutulur (<1004 bayt imaj): metin çıkışı yereldir, Ui/Gfx yok.
+// Gerekir: Mem, Fs.
+include "Mem.vos";
+include "Fs.vos";
+
+string k_fontnm = "SYSTEM/FONT.BIN";
+string k_ttynm = "SYSTEM/TTY.BIN";
+string k_err = "BOOT FAIL: SYSTEM FILE MISSING";
+
+word k_p = 0;
+
+func k_tputs(kp) {
+  k_p = kp;
+  word kch = peek(k_p);
+  while (kch != 0) {
+    outp(0x1B, kch);
+    k_p = k_p + 1;
+    kch = peek(k_p);
+  }
+}
+
+func k_fail() {
+  outp(0x1D, 1);
+  outp(0x1C, 15);
+  outp(0x19, 2);
+  outp(0x1A, 2);
+  k_tputs(addr(k_err));
+  outp(0x1D, 2);
+  halt();
+}
+
+func main() {
+  asm "MODE 0x13";
+  asm "CLS 0x0000";
+  asm "PAL 0, 0x0000";
+  asm "PAL 15, 0xFFFF";
+  asm "SETC 15";
+  if (fs_find(addr(k_fontnm)) == 0) {
+    k_fail();
+  }
+  fs_dest = 0x6000;
+  fs_load();
+  if (fs_find(addr(k_ttynm)) == 0) {
+    k_fail();
+  }
+  fs_dest = 0x7000;
+  fs_load();
+  asm "MOV R14, vx_fs_entry";
+  asm "LDX R3, R14";
+  asm "INC R14";
+  asm "LDX R14, R14";
+  asm "SHL R14, 8";
+  asm "ADD R3, R14";
+  asm "JMPR R3";
+}

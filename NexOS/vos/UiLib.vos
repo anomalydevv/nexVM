@@ -1,0 +1,390 @@
+// NexOS/vos/UiLib.vos — üst düzey UI kitaplığı (Vortex).
+// vector2 = (x, y) parametre çifti; renk = ui_pen (piksel) / ui_ink (metin),
+// tema = ui_c0 (zemin/yardımcı), ui_c1 (çerçeve/vurgu). Piksel işler font
+// istemez (asm, hızlı); metin işleri metin katmanını kullanır (hücre).
+// KURAL: tüm çizimler önce parametreleri global'e spill eder (CALL R1-R4'ü ezer).
+// Gerekir: Mem, Ui.
+include "Mem.vos";
+include "Ui.vos";
+
+word ui_pen = 15;
+word ui_ink = 15;
+word ui_c0 = 1;
+word ui_c1 = 11;
+word ui_mix = 0;
+word ui_save = 0;
+word ui_px = 0;
+word ui_py = 0;
+word ui_tp = 0;
+word ui_tt = 0;
+word ui_tx = 0;
+word ui_ty = 0;
+word ui_ax = 0;
+word ui_ay = 0;
+word ui_aw = 0;
+word ui_ah = 0;
+word ui_bx = 0;
+word ui_by = 0;
+word ui_bw = 0;
+word ui_bh = 0;
+word ui_qcur = 0;
+word ui_qtot = 0;
+word ui_bl = 0;
+word ui_bsel = 0;
+word ru_x = 0;
+word ru_y = 0;
+word ru_w = 0;
+word ru_h = 0;
+word pn_x = 0;
+word pn_y = 0;
+word pn_w = 0;
+word pn_h = 0;
+word gv_x = 0;
+word gv_y = 0;
+word gv_w = 0;
+word gv_h = 0;
+word gh_x = 0;
+word gh_y = 0;
+word gh_w = 0;
+word gh_h = 0;
+word bu_x = 0;
+word bu_y = 0;
+word bu_w = 0;
+word pb_x = 0;
+word pb_y = 0;
+word pb_w = 0;
+word pb_h = 0;
+
+// Ekranı renkle kapa (hızlı asm, 600x400).
+func ui_clear(uc) {
+  asm "SETCR R1";
+  asm "MOV R7, 0";
+  asm "__ucl_y:";
+  asm "CMP R7, 400";
+  asm "JNC __ucl_e";
+  asm "MOV R6, 0";
+  asm "__ucl_x:";
+  asm "CMP R6, 600";
+  asm "JNC __ucl_nx";
+  asm "PLOT R6, R7";
+  asm "INC R6";
+  asm "JMP __ucl_x";
+  asm "__ucl_nx:";
+  asm "INC R7";
+  asm "JMP __ucl_y";
+  asm "__ucl_e:";
+}
+
+// DrawRect: (x,y,w,h) piksel dolu dikdörtgen, renk ui_pen.
+func ui_rect(qx, qy, qw, qh) {
+  ru_x = qx;
+  ru_y = qy;
+  ru_w = qw;
+  ru_h = qh;
+  asm "MOV R14, vx_ui_pen";
+  asm "LDX R0, R14";
+  asm "SETCR R0";
+  asm "MOV R14, vx_ru_x";
+  asm "LDX R5, R14";
+  asm "MOV R14, vx_ru_w";
+  asm "LDX R0, R14";
+  asm "ADD R0, R5";
+  asm "MOV R14, vx_ru_y";
+  asm "LDX R6, R14";
+  asm "MOV R14, vx_ru_h";
+  asm "LDX R3, R14";
+  asm "ADD R3, R6";
+  asm "MOV R2, R6";
+  asm "__ur_y:";
+  asm "CMP R2, R3";
+  asm "JNC __ur_e";
+  asm "MOV R1, R5";
+  asm "__ur_x:";
+  asm "CMP R1, R0";
+  asm "JNC __ur_nx";
+  asm "PLOT R1, R2";
+  asm "INC R1";
+  asm "JMP __ur_x";
+  asm "__ur_nx:";
+  asm "INC R2";
+  asm "JMP __ur_y";
+  asm "__ur_e:";
+}
+
+// DrawBorder: (x,y,w,h) 1px çerçeve, renk ui_pen.
+func ui_border2(wx2, wy2, ww2, wh2) {
+  ru_x = wx2;
+  ru_y = wy2;
+  ru_w = ww2;
+  ru_h = wh2;
+  asm "MOV R14, vx_ui_pen";
+  asm "LDX R0, R14";
+  asm "SETCR R0";
+  asm "MOV R14, vx_ru_x";
+  asm "LDX R5, R14";
+  asm "MOV R14, vx_ru_w";
+  asm "LDX R0, R14";
+  asm "ADD R0, R5";
+  asm "MOV R14, vx_ru_y";
+  asm "LDX R6, R14";
+  asm "MOV R14, vx_ru_h";
+  asm "LDX R4, R14";
+  asm "ADD R4, R6";
+  asm "MOV R7, R5";
+  asm "__ub2_x:";
+  asm "CMP R7, R0";
+  asm "JNC __ub2_y";
+  asm "PLOT R7, R6";
+  asm "MOV R1, R4";
+  asm "DEC R1";
+  asm "PLOT R7, R1";
+  asm "INC R7";
+  asm "JMP __ub2_x";
+  asm "__ub2_y:";
+  asm "MOV R7, R6";
+  asm "__ub2_yl:";
+  asm "CMP R7, R4";
+  asm "JNC __ub2_e";
+  asm "PLOT R5, R7";
+  asm "MOV R1, R0";
+  asm "DEC R1";
+  asm "PLOT R1, R7";
+  asm "INC R7";
+  asm "JMP __ub2_yl";
+  asm "__ub2_e:";
+}
+
+// Dikey gradyan: (x,y,w,h), üst ui_c0 -> alt ui_c1 (matematiksel ara değer).
+func ui_gradv(gx, gy, gw, gh) {
+  gv_x = gx;
+  gv_y = gy;
+  gv_w = gw;
+  gv_h = gh;
+  word gr = 0;
+  while (gr < gv_h) {
+    if (ui_c1 >= ui_c0) {
+      ui_mix = ui_c0 + (ui_c1 - ui_c0) * gr / gv_h;
+    } else {
+      ui_mix = ui_c0 - (ui_c0 - ui_c1) * gr / gv_h;
+    }
+    asm "MOV R14, vx_ui_mix";
+    asm "LDX R0, R14";
+    asm "SETCR R0";
+    asm "MOV R14, vx_gv_x";
+    asm "LDX R5, R14";
+    asm "MOV R14, vx_gv_w";
+    asm "LDX R0, R14";
+    asm "ADD R0, R5";
+    asm "MOV R14, vx_gv_y";
+    asm "LDX R6, R14";
+    asm "MOV R14, vx_gr";
+    asm "LDX R1, R14";
+    asm "ADD R6, R1";
+    asm "MOV R2, R6";
+    asm "INC R6";
+    asm "MOV R1, R5";
+    asm "__ugv_x:";
+    asm "CMP R1, R0";
+    asm "JNC __ugv_e";
+    asm "PLOT R1, R2";
+    asm "INC R1";
+    asm "JMP __ugv_x";
+    asm "__ugv_e:";
+    gr = gr + 1;
+  }
+}
+
+// Yatay gradyan: (x,y,w,h), sol ui_c0 -> sağ ui_c1.
+func ui_gradh(hx, hy, hw, hh) {
+  gh_x = hx;
+  gh_y = hy;
+  gh_w = hw;
+  gh_h = hh;
+  word gc = 0;
+  while (gc < gh_w) {
+    if (ui_c1 >= ui_c0) {
+      ui_mix = ui_c0 + (ui_c1 - ui_c0) * gc / gh_w;
+    } else {
+      ui_mix = ui_c0 - (ui_c0 - ui_c1) * gc / gh_w;
+    }
+    asm "MOV R14, vx_ui_mix";
+    asm "LDX R0, R14";
+    asm "SETCR R0";
+    asm "MOV R14, vx_gh_x";
+    asm "LDX R5, R14";
+    asm "MOV R14, vx_gc";
+    asm "LDX R1, R14";
+    asm "ADD R5, R1";
+    asm "MOV R14, vx_gh_y";
+    asm "LDX R6, R14";
+    asm "MOV R14, vx_gh_h";
+    asm "LDX R3, R14";
+    asm "ADD R3, R6";
+    asm "MOV R2, R6";
+    asm "__ugh_y:";
+    asm "CMP R2, R3";
+    asm "JNC __ugh_e";
+    asm "PLOT R5, R2";
+    asm "INC R2";
+    asm "JMP __ugh_y";
+    asm "__ugh_e:";
+    gc = gc + 1;
+  }
+}
+
+// Panel: dolgu ui_pen + çerçeve ui_c1.
+func ui_panel(fx, fy, fw, fh) {
+  pn_x = fx;
+  pn_y = fy;
+  pn_w = fw;
+  pn_h = fh;
+  ui_rect(pn_x, pn_y, pn_w, pn_h);
+  ui_save = ui_pen;
+  ui_pen = ui_c1;
+  ui_border2(pn_x, pn_y, pn_w, pn_h);
+  ui_pen = ui_save;
+}
+
+// DrawText: (hücre x, y) metin, adres ui_tp, renk ui_ink.
+func ui_text(tx, ty) {
+  ui_tx = tx;
+  ui_ty = ty;
+  ui_txtgoto(ui_tx, ui_ty);
+  outp(0x1C, ui_ink);
+  ui_puts(ui_tp);
+}
+
+// Başlık çubuğu: (hücre x, y, w) + ui_tt metni, dolgu ui_pen, yazı ui_ink.
+func ui_titlebar(bx2, by2, bw2, bt) {
+  ui_tt = bt;
+  ui_tx = bx2;
+  ui_ty = by2;
+  asm "MOV R14, vx_ui_pen";
+  asm "LDX R0, R14";
+  asm "SETCR R0";
+  asm "MOV R5, R1";
+  asm "MUL R5, 8";
+  asm "MOV R0, R3";
+  asm "MUL R0, 8";
+  asm "ADD R0, R5";
+  asm "MOV R6, R2";
+  asm "MUL R6, 8";
+  asm "MOV R3, R6";
+  asm "ADD R3, 8";
+  asm "MOV R2, R6";
+  asm "__utb_y:";
+  asm "CMP R2, R3";
+  asm "JNC __utb_e";
+  asm "MOV R1, R5";
+  asm "__utb_x:";
+  asm "CMP R1, R0";
+  asm "JNC __utb_nx";
+  asm "PLOT R1, R2";
+  asm "INC R1";
+  asm "JMP __utb_x";
+  asm "__utb_nx:";
+  asm "INC R2";
+  asm "JMP __utb_y";
+  asm "__utb_e:";
+  ui_txtgoto(ui_tx, ui_ty);
+  outp(0x1C, ui_ink);
+  ui_puts(ui_tt);
+}
+
+// Buton: (hücre x, y, w) kutu + ui_bl metni. ui_bsel=1 seçili.
+// Renkler: dolgu ui_pen, çerçeve ui_c1, yazı ui_ink (çağıran temayı kurar).
+func ui_button(bx, by, bw) {
+  bu_x = bx;
+  bu_y = by;
+  bu_w = bw;
+  asm "MOV R14, vx_ui_pen";
+  asm "LDX R0, R14";
+  asm "SETCR R0";
+  asm "MOV R14, vx_bu_x";
+  asm "LDX R5, R14";
+  asm "MUL R5, 8";
+  asm "MOV R14, vx_bu_w";
+  asm "LDX R0, R14";
+  asm "MUL R0, 8";
+  asm "ADD R0, R5";
+  asm "MOV R14, vx_bu_y";
+  asm "LDX R6, R14";
+  asm "MUL R6, 8";
+  asm "MOV R3, R6";
+  asm "ADD R3, 8";
+  asm "MOV R2, R6";
+  asm "__ubt_y:";
+  asm "CMP R2, R3";
+  asm "JNC __ubt_e";
+  asm "MOV R1, R5";
+  asm "__ubt_x:";
+  asm "CMP R1, R0";
+  asm "JNC __ubt_nx";
+  asm "PLOT R1, R2";
+  asm "INC R1";
+  asm "JMP __ubt_x";
+  asm "__ubt_nx:";
+  asm "INC R2";
+  asm "JMP __ubt_y";
+  asm "__ubt_e:";
+  ui_save = ui_pen;
+  ui_pen = ui_c1;
+  ui_border2(bu_x, bu_y, bu_w, 1);
+  ui_pen = ui_save;
+  ui_txtgoto(bu_x + 1, bu_y);
+  outp(0x1C, ui_ink);
+  ui_puts(ui_bl);
+}
+
+// İlerleme çubuğu: (piksel x, y, w, h) + ui_qcur/ui_qtot.
+// zemin ui_c0, dolgu ui_pen, çerçeve ui_c1 (ui_pen korunur).
+func ui_pbar(qx, qy, qw, qh) {
+  pb_x = qx;
+  pb_y = qy;
+  pb_w = qw;
+  pb_h = qh;
+  ui_save = ui_pen;
+  ui_pen = ui_c0;
+  ui_rect(pb_x, pb_y, pb_w, pb_h);
+  word qf = 0;
+  if (ui_qtot != 0) {
+    qf = (pb_w - 2) * ui_qcur / ui_qtot;
+  }
+  if (qf != 0) {
+    ui_pen = ui_save;
+    ui_rect(pb_x + 1, pb_y + 1, qf, pb_h - 2);
+  }
+  ui_pen = ui_c1;
+  ui_border2(pb_x, pb_y, pb_w, pb_h);
+  ui_pen = ui_save;
+}
+
+// Paneli ortala: (w,h) -> ui_px/ui_py (600x400).
+func ui_center(cw, ch) {
+  ui_px = (600 - cw) / 2;
+  ui_py = (400 - ch) / 2;
+}
+
+// Ekranı dikey böl: yüzde -> sol A / sağ B alanları.
+func ui_splitv(sp) {
+  ui_ax = 0;
+  ui_ay = 0;
+  ui_aw = 600 * sp / 100;
+  ui_ah = 400;
+  ui_bx = ui_aw;
+  ui_by = 0;
+  ui_bw = 600 - ui_aw;
+  ui_bh = 400;
+}
+
+// Ekranı yatay böl: yüzde -> üst A / alt B alanları.
+func ui_splith(sp2) {
+  ui_ax = 0;
+  ui_ay = 0;
+  ui_aw = 600;
+  ui_ah = 400 * sp2 / 100;
+  ui_bx = 0;
+  ui_by = ui_ah;
+  ui_bw = 600;
+  ui_bh = 400 - ui_ah;
+}

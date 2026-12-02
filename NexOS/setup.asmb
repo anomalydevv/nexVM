@@ -1,0 +1,748 @@
+// NexOS/setup.asmb — NexOS Kurulum Medyası v2 (guest asmbelly, bağımsız OS).
+// Floppy chain-boot ile 0x2000'e yüklenir. Arayüz dili: İngilizce (BIOS ile aynı).
+// ADIM 1/3 disk seçimi + format | ADIM 2/3 sistem dosyaları + sayaç + doğrulama
+// ADIM 3/3 gerçek reboot (OUT 0x64, 0xFE -> BIOS açılır, HDD'den devam).
+// NOT: giriş CALL'u INCLUDE'lardan ÖNCE gelir (giriş noktası ilk komuttur).
+
+CALL nx_main
+HLT
+
+INCLUDE "uilib.asm"
+INCLUDE "disklib.asm"
+INCLUDE "kernel.inc"
+INCLUDE "font.inc"
+INCLUDE "fs.inc"
+
+func nx_main:
+  MODE 0x13
+  CLS 0x0000
+  CALL ui_gradient
+  PAL 0, 0x0000
+  PAL 1, 0x0010
+  PAL 4, 0xA800
+  PAL 10, 0x07E0
+  PAL 11, 0x07FF
+  PAL 15, 0xFFFF
+  SETC 0
+  MOV R1, 0
+  MOV R2, 0
+  MOV R3, 600
+  MOV R4, 24
+  CALL ui_fillrect
+  CALL s_welcome
+  CALL s_disk
+  CALL s_copy
+  CALL s_boot
+  RET
+
+// ortak orta panel: 150,120 300x160 lacivert + cyan çerçeve + başlık
+func s_panel_frame:
+  SETC 1
+  MOV R1, 150
+  MOV R2, 120
+  MOV R3, 300
+  MOV R4, 160
+  CALL ui_fillrect
+  SETC 11
+  MOV R1, 150
+  MOV R2, 120
+  MOV R3, 300
+  MOV R4, 160
+  CALL ui_border
+  CALL ui_txtclear
+  MOV R1, 15
+  CALL ui_txtattr
+  MOV R1, 2
+  MOV R2, 1
+  CALL ui_txtgoto
+  MOV R1, t_title
+  CALL ui_puts
+  RET
+
+// ENTER bekler
+func s_wait_enter:
+swe_l:
+  IN R0, 0x31
+  CMP R0, 0
+  JZ swe_l
+  IN R0, 0x30
+  CMP R0, 13
+  JNZ swe_l
+  RET
+
+// ---- karşılama ----
+func s_welcome:
+  CALL s_panel_frame
+  MOV R1, 11
+  CALL ui_txtattr
+  MOV R1, 21
+  MOV R2, 17
+  CALL ui_txtgoto
+  MOV R1, t_p1
+  CALL ui_puts
+  MOV R1, 15
+  CALL ui_txtattr
+  MOV R1, 21
+  MOV R2, 19
+  CALL ui_txtgoto
+  MOV R1, t_p2
+  CALL ui_puts
+  MOV R1, 21
+  MOV R2, 21
+  CALL ui_txtgoto
+  MOV R1, t_p3
+  CALL ui_puts
+  MOV R1, 21
+  MOV R2, 23
+  CALL ui_txtgoto
+  MOV R1, t_p4
+  CALL ui_puts
+  CALL ui_txtrender
+  CALL s_wait_enter
+  RET
+
+// ---- ADIM 1/3: hedef disk seçimi + format ----
+func s_disk:
+  MOV R0, 0
+  STORE [d_sel], R0
+  STORE [d_fmt], R0
+  STORE [d_msg], R0
+sd_draw:
+  CALL s_panel_frame
+  MOV R1, 11
+  CALL ui_txtattr
+  MOV R1, 21
+  MOV R2, 17
+  CALL ui_txtgoto
+  MOV R1, t_adim1
+  CALL ui_puts
+  LOAD R0, [d_sel]
+  CMP R0, 0
+  JNZ sd_n0
+  MOV R1, 62
+  JMP sd_y0
+sd_n0:
+  MOV R1, 32
+sd_y0:
+  CALL ui_txtchar_at_20_19
+  MOV R1, 22
+  MOV R2, 19
+  CALL ui_txtgoto
+  MOV R1, t_hdd
+  CALL ui_puts
+  CALL d_hdd_present
+  CMP R0, 0
+  JZ sd_hno
+  CALL d_hdd_label
+  JMP sd_r1
+sd_hno:
+  MOV R1, t_yok
+  CALL ui_puts
+sd_r1:
+  LOAD R0, [d_sel]
+  CMP R0, 1
+  JNZ sd_n1
+  MOV R1, 62
+  JMP sd_y1
+sd_n1:
+  MOV R1, 32
+sd_y1:
+  CALL ui_txtchar_at_20_20
+  MOV R1, 22
+  MOV R2, 20
+  CALL ui_txtgoto
+  MOV R1, t_s2
+  CALL ui_puts
+  MOV R5, 2
+  CALL d_slot_present
+  CMP R0, 0
+  JZ sd_b1
+  MOV R5, 2
+  CALL d_slot_label
+  JMP sd_r2
+sd_b1:
+  MOV R1, t_bos
+  CALL ui_puts
+sd_r2:
+  LOAD R0, [d_sel]
+  CMP R0, 2
+  JNZ sd_n2
+  MOV R1, 62
+  JMP sd_y2
+sd_n2:
+  MOV R1, 32
+sd_y2:
+  CALL ui_txtchar_at_20_21
+  MOV R1, 22
+  MOV R2, 21
+  CALL ui_txtgoto
+  MOV R1, t_s3
+  CALL ui_puts
+  MOV R5, 3
+  CALL d_slot_present
+  CMP R0, 0
+  JZ sd_b2
+  MOV R5, 3
+  CALL d_slot_label
+  JMP sd_r3
+sd_b2:
+  MOV R1, t_bos
+  CALL ui_puts
+sd_r3:
+  LOAD R0, [d_sel]
+  CMP R0, 3
+  JNZ sd_n3
+  MOV R1, 62
+  JMP sd_y3
+sd_n3:
+  MOV R1, 32
+sd_y3:
+  CALL ui_txtchar_at_20_22
+  MOV R1, 22
+  MOV R2, 22
+  CALL ui_txtgoto
+  MOV R1, t_s4
+  CALL ui_puts
+  MOV R5, 4
+  CALL d_slot_present
+  CMP R0, 0
+  JZ sd_b3
+  MOV R5, 4
+  CALL d_slot_label
+  JMP sd_r4
+sd_b3:
+  MOV R1, t_bos
+  CALL ui_puts
+sd_r4:
+  LOAD R0, [d_sel]
+  CMP R0, 4
+  JNZ sd_n4
+  MOV R1, 62
+  JMP sd_y4
+sd_n4:
+  MOV R1, 32
+sd_y4:
+  CALL ui_txtchar_at_20_23
+  MOV R1, 22
+  MOV R2, 23
+  CALL ui_txtgoto
+  MOV R1, t_s5
+  CALL ui_puts
+  MOV R5, 5
+  CALL d_slot_present
+  CMP R0, 0
+  JZ sd_b4
+  MOV R5, 5
+  CALL d_slot_label
+  JMP sd_msg
+sd_b4:
+  MOV R1, t_bos
+  CALL ui_puts
+sd_msg:
+  MOV R1, 15
+  CALL ui_txtattr
+  MOV R1, 21
+  MOV R2, 25
+  CALL ui_txtgoto
+  MOV R1, t_hint
+  CALL ui_puts
+  MOV R1, 21
+  MOV R2, 26
+  CALL ui_txtgoto
+  MOV R1, t_expl
+  CALL ui_puts
+  LOAD R0, [d_msg]
+  CMP R0, 0
+  JZ sd_rnd
+  MOV R1, 21
+  MOV R2, 27
+  CALL ui_txtgoto
+  CMP R0, 1
+  JNZ sd_m2
+  MOV R1, t_m1
+  CALL ui_puts
+  JMP sd_rnd
+sd_m2:
+  CMP R0, 2
+  JNZ sd_m3
+  MOV R1, t_m2
+  CALL ui_puts
+  JMP sd_rnd
+sd_m3:
+  MOV R1, t_m3
+  CALL ui_puts
+sd_rnd:
+  CALL ui_txtrender
+sd_key:
+  IN R0, 0x31
+  CMP R0, 0
+  JZ sd_key
+  IN R0, 0x30
+  CMP R0, 72
+  JZ sd_up
+  CMP R0, 80
+  JZ sd_down
+  CMP R0, 13
+  JZ sd_enter
+  JMP sd_key
+sd_up:
+  LOAD R0, [d_sel]
+  CMP R0, 0
+  JNZ sd_up1
+  MOV R0, 4
+  STORE [d_sel], R0
+  JMP sd_draw
+sd_up1:
+  DEC R0
+  STORE [d_sel], R0
+  JMP sd_draw
+sd_down:
+  LOAD R0, [d_sel]
+  CMP R0, 4
+  JNZ sd_dn1
+  MOV R0, 0
+  STORE [d_sel], R0
+  JMP sd_draw
+sd_dn1:
+  INC R0
+  STORE [d_sel], R0
+  JMP sd_draw
+sd_enter:
+  LOAD R0, [d_sel]
+  CMP R0, 0
+  JNZ sd_ro
+  CALL d_hdd_present
+  CMP R0, 0
+  JZ sd_nohdd
+  LOAD R0, [d_fmt]
+  CMP R0, 1
+  JZ sd_adv
+  CALL d_hdd_format
+  MOV R0, 1
+  STORE [d_fmt], R0
+  MOV R0, 2
+  STORE [d_msg], R0
+  JMP sd_draw
+sd_nohdd:
+  MOV R0, 3
+  STORE [d_msg], R0
+  JMP sd_draw
+sd_ro:
+  MOV R0, 1
+  STORE [d_msg], R0
+  JMP sd_draw
+sd_adv:
+  RET
+
+// imleç hücresi yazıcılar (R1=karakter hazır)
+func ui_txtchar_at_20_19:
+  PUSH R1
+  MOV R1, 20
+  MOV R2, 19
+  CALL ui_txtgoto
+  POP R1
+  CALL ui_txtchar
+  RET
+func ui_txtchar_at_20_20:
+  PUSH R1
+  MOV R1, 20
+  MOV R2, 20
+  CALL ui_txtgoto
+  POP R1
+  CALL ui_txtchar
+  RET
+func ui_txtchar_at_20_21:
+  PUSH R1
+  MOV R1, 20
+  MOV R2, 21
+  CALL ui_txtgoto
+  POP R1
+  CALL ui_txtchar
+  RET
+func ui_txtchar_at_20_22:
+  PUSH R1
+  MOV R1, 20
+  MOV R2, 22
+  CALL ui_txtgoto
+  POP R1
+  CALL ui_txtchar
+  RET
+func ui_txtchar_at_20_23:
+  PUSH R1
+  MOV R1, 20
+  MOV R2, 23
+  CALL ui_txtgoto
+  POP R1
+  CALL ui_txtchar
+  RET
+
+// ---- ADIM 2/3: sistem dosyaları + sayaç + doğrulama ----
+func s_copy:
+  CALL s_panel_frame
+  MOV R1, 11
+  CALL ui_txtattr
+  MOV R1, 21
+  MOV R2, 17
+  CALL ui_txtgoto
+  MOV R1, t_adim2
+  CALL ui_puts
+  MOV R1, 15
+  CALL ui_txtattr
+  MOV R1, 21
+  MOV R2, 19
+  CALL ui_txtgoto
+  MOV R1, t_copy
+  CALL ui_puts
+  SETC 11
+  MOV R1, 170
+  MOV R2, 196
+  MOV R3, 260
+  MOV R4, 10
+  CALL ui_border
+  LOAD R0, [k_len_hi]
+  MOV R6, R0
+  SHL R6, 8
+  LOAD R0, [k_len_lo]
+  ADD R6, R0
+  MOV R3, R6
+  PUSH R6
+  MOV R1, 21
+  MOV R2, 27
+  MOV R3, 26
+  CALL ui_wipe_text
+  MOV R1, 15
+  CALL ui_txtattr
+  MOV R1, 21
+  MOV R2, 27
+  CALL ui_txtgoto
+  MOV R1, t_copied
+  CALL ui_puts
+  MOV R1, 0
+  CALL ui_print_u16
+  MOV R1, 47
+  CALL ui_txtchar
+  MOV R1, R6
+  CALL ui_print_u16
+  MOV R1, t_bytes
+  CALL ui_puts
+  CALL ui_txtrender
+  POP R6
+  MOV R4, 0x4000
+  MOV R3, 0x4000
+  CALL d_hdd_write_hdr
+  MOV R3, R6
+  ADD R6, 512
+  MOV R1, 1
+  MOV R2, 20
+  CALL d_hdd_seek
+  MOV R7, 0
+  MOV R5, 0
+  SETC 10
+sc_l:
+  CMP R7, R6
+  JNC sc_v
+  CMP R7, R3
+  JNZ sc_ntr
+  MOV R1, 3
+  MOV R2, 0
+  CALL d_hdd_seek
+sc_ntr:
+  CMP R7, R3
+  JC sc_k
+  MOV R4, R7
+  SUB R4, R3
+  ADD R4, fontbin
+  JMP sc_w
+sc_k:
+  MOV R4, R7
+  ADD R4, kimg
+sc_w:
+  LDX R0, R4
+  OUT 0x3F, R0
+  INC R7
+  MOV R0, R7
+  MUL R0, 16
+  DIV R0, R6
+  CMP R0, R5
+  JZ sc_l
+  MOV R5, R0
+  MUL R0, 16
+  PUSH R6
+  PUSH R7
+  PUSH R5
+  PUSH R3
+  PUSH R2
+  SETC 10
+  MOV R1, 170
+  MOV R2, 196
+  MOV R3, R0
+  MOV R4, 10
+  CALL ui_fillrect
+  POP R2
+  POP R3
+  POP R5
+  POP R7
+  POP R6
+  PUSH R6
+  PUSH R7
+  PUSH R5
+  PUSH R3
+  PUSH R2
+  MOV R1, 21
+  MOV R2, 27
+  MOV R3, 26
+  CALL ui_wipe_text
+  MOV R1, 15
+  CALL ui_txtattr
+  MOV R1, 21
+  MOV R2, 27
+  CALL ui_txtgoto
+  MOV R1, t_copied
+  CALL ui_puts
+  POP R2
+  POP R3
+  POP R5
+  POP R7
+  POP R6
+  PUSH R6
+  PUSH R7
+  PUSH R5
+  PUSH R3
+  PUSH R2
+  MOV R1, R7
+  CALL ui_print_u16
+  MOV R1, 47
+  CALL ui_txtchar
+  MOV R1, R6
+  CALL ui_print_u16
+  MOV R1, t_bytes
+  CALL ui_puts
+  CALL ui_txtrender
+  POP R2
+  POP R3
+  POP R5
+  POP R7
+  POP R6
+  JMP sc_l
+sc_v:
+// ---- NEXFS: superblok (sektor 4) + tablo (sektor 5) + veri (sektor 6+, tablodan) ----
+  MOV R1, 4
+  MOV R2, 0
+  MOV R4, s_super
+  MOV R6, 6
+  CALL d_hdd_write_img
+  MOV R1, 5
+  MOV R2, 0
+  MOV R4, fs_tab
+  MOV R6, 512
+  CALL d_hdd_write_img
+  MOV R4, fs_data
+  MOV R7, 0
+nxw_l:
+  CMP R7, 6
+  JNC nxw_e
+  PUSH R7
+  MOV R0, R7
+  MUL R0, 32
+  MOV R5, fs_tab
+  ADD R5, R0
+  MOV R6, R5
+  ADD R6, 20
+  LDX R0, R6
+  MOV R1, R0
+  INC R6
+  LDX R0, R6
+  MOV R2, R0
+  SHL R2, 8
+  ADD R1, R2
+  INC R6
+  LDX R0, R6
+  MOV R3, R0
+  INC R6
+  LDX R0, R6
+  MOV R2, R0
+  SHL R2, 8
+  ADD R3, R2
+  MOV R6, R3
+  MOV R2, 0
+  CALL d_hdd_write_img
+  POP R7
+  INC R7
+  JMP nxw_l
+nxw_e:
+  LOAD R0, [k_len_hi]
+  MOV R6, R0
+  SHL R6, 8
+  LOAD R0, [k_len_lo]
+  ADD R6, R0
+  MOV R1, 1
+  MOV R2, 20
+  MOV R4, kimg
+  CALL d_hdd_verify
+  CMP R0, 1
+  JNZ sc_no
+  MOV R1, 15
+  CALL ui_txtattr
+  MOV R1, 21
+  MOV R2, 29
+  CALL ui_txtgoto
+  MOV R1, t_ver_kok
+  CALL ui_puts
+  CALL ui_txtrender
+  MOV R1, 3
+  MOV R2, 0
+  MOV R4, fontbin
+  MOV R6, 512
+  CALL d_hdd_verify
+  CMP R0, 1
+  JNZ sc_no
+  MOV R1, 21
+  MOV R2, 30
+  CALL ui_txtgoto
+  MOV R1, t_ver_fok
+  CALL ui_puts
+  CALL ui_txtrender
+  MOV R1, 5
+  MOV R2, 0
+  MOV R4, fs_tab
+  MOV R6, 512
+  CALL d_hdd_verify
+  CMP R0, 1
+  JNZ sc_no
+  MOV R4, fs_data
+  MOV R7, 0
+nxv_l:
+  CMP R7, 6
+  JNC nxv_ok
+  PUSH R7
+  MOV R0, R7
+  MUL R0, 32
+  MOV R5, fs_tab
+  ADD R5, R0
+  MOV R6, R5
+  ADD R6, 20
+  LDX R0, R6
+  MOV R1, R0
+  INC R6
+  LDX R0, R6
+  MOV R2, R0
+  SHL R2, 8
+  ADD R1, R2
+  INC R6
+  LDX R0, R6
+  MOV R3, R0
+  INC R6
+  LDX R0, R6
+  MOV R2, R0
+  SHL R2, 8
+  ADD R3, R2
+  MOV R6, R3
+  MOV R2, 0
+  CALL d_hdd_verify
+  POP R7
+  CMP R0, 1
+  JNZ sc_no
+  INC R7
+  JMP nxv_l
+nxv_ok:
+  MOV R1, 21
+  MOV R2, 31
+  CALL ui_txtgoto
+  MOV R1, t_ver_nok
+  CALL ui_puts
+  CALL ui_txtrender
+  MOV R1, 21
+  MOV R2, 32
+  CALL ui_txtgoto
+  MOV R1, t_press2
+  CALL ui_puts
+  CALL ui_txtrender
+  CALL s_wait_enter
+  RET
+sc_no:
+  MOV R1, 4
+  CALL ui_txtattr
+  MOV R1, 21
+  MOV R2, 29
+  CALL ui_txtgoto
+  MOV R1, t_ver_no
+  CALL ui_puts
+  CALL ui_txtrender
+  HLT
+
+// ---- ADIM 3/3: gerçek reboot (BIOS açılır, HDD'den devam) ----
+func s_boot:
+  CALL s_panel_frame
+  MOV R1, 11
+  CALL ui_txtattr
+  MOV R1, 21
+  MOV R2, 17
+  CALL ui_txtgoto
+  MOV R1, t_adim3
+  CALL ui_puts
+  MOV R1, 15
+  CALL ui_txtattr
+  MOV R1, 21
+  MOV R2, 19
+  CALL ui_txtgoto
+  MOV R1, t_reboot
+  CALL ui_puts
+  MOV R1, 21
+  MOV R2, 21
+  CALL ui_txtgoto
+  MOV R1, t_booting
+  CALL ui_puts
+  MOV R1, 21
+  MOV R2, 23
+  CALL ui_txtgoto
+  MOV R1, t_boothint
+  CALL ui_puts
+  MOV R1, 21
+  MOV R2, 25
+  CALL ui_txtgoto
+  MOV R1, t_press
+  CALL ui_puts
+  CALL ui_txtrender
+  CALL s_wait_enter
+  MOV R0, 254
+  OUT 0x64, R0
+  HLT
+
+var d_sel = 0;
+var d_fmt = 0;
+var d_msg = 0;
+
+string t_title = "NEXOS SETUP MEDIA";
+string t_p1 = "NEXOS SETUP";
+string t_p2 = "VERSION 2.0";
+string t_p3 = "3 STEP INSTALLER";
+string t_p4 = "PRESS ENTER";
+string t_adim1 = "STEP 1/3 SELECT TARGET DISK";
+string t_hdd = "HDD: ";
+string t_s2 = "SLOT2: ";
+string t_s3 = "SLOT3: ";
+string t_s4 = "SLOT4: ";
+string t_s5 = "SLOT5: ";
+string t_yok = "NONE";
+string t_bos = "EMPTY";
+string t_hint = "UP DOWN SELECT + ENTER";
+string t_expl = "TARGET DISK WILL BE FORMATTED";
+string t_m1 = "READ ONLY DISK - SELECT HDD";
+string t_m2 = "FORMAT DONE - PRESS ENTER";
+string t_m3 = "NO HDD FOUND";
+string t_adim2 = "STEP 2/3 COPY SYSTEM FILES";
+string t_copy = "COPYING TO HDD - PLEASE WAIT";
+string t_copied = "COPIED ";
+string t_bytes = " BYTES";
+string t_ver_kok = "KERNEL.BIN OK";
+string t_ver_fok = "FONT.BIN OK";
+string t_ver_nok = "NEXFS OK";
+string s_super = "NEXFS1";
+string t_press2 = "PRESS ENTER";
+string t_ver_no = "VERIFY FAILED";
+string t_adim3 = "STEP 3/3 REBOOT";
+string t_reboot = "INSTALL COMPLETE";
+string t_booting = "REBOOTING - BIOS WILL OPEN";
+string t_boothint = "THEN SELECT HDD IN BOOT MENU";
+string t_press = "PRESS ENTER TO REBOOT";
+string t_fail = "REBOOT FAILED";

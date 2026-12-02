@@ -1,0 +1,16 @@
+// NexOS/vos/Tty.vos — NexOS kabuğu v1.0 (Vortex, ince giriş).
+// Asıl kabuk TtyCore.vos'tadır (mainsiz, test edilebilir); bu dosya
+// çekirdeğin 0x7000'e yükleyip atladığı giriş noktasını kurar.
+// Gerekir: TtyCore (→ Mem, Fs, Gfx, Util).
+include "TtyCore.vos";
+
+func main() {
+  asm "MODE 0x13";
+  asm "CLS 0x0000";
+  asm "PAL 0, 0x0000";
+  asm "PAL 15, 0xFFFF";
+  asm "SETC 15";
+  t_banner();
+  t_prompt();
+  halt();
+}

@@ -1,0 +1,43 @@
+// NexOS/vos/Mem.vos — mutlak bellek yardımcıları (Vortex modülü, bağımlılık yok).
+// 0x6000 font, 0x7000 TTY, 0x8000 dosya tamponu, 0x9000 NexFS tablo gibi sabit
+// adreslere Vortex içinden erişim: poke/peek bayt, pokew/peekw word (LE),
+// memcpy hızlı blok kopya. Sözleşme: parametre R1..R3, dönüş R0.
+
+func poke(at, vl) {
+  asm "STX R1, R2";
+}
+
+func peek(at) {
+  asm "LDX R0, R1";
+  asm "RET";
+}
+
+func pokew(at, vl) {
+  asm "STX R1, R2";
+  asm "MOV R0, R2";
+  asm "SHR R0, 8";
+  asm "INC R1";
+  asm "STX R1, R0";
+}
+
+func peekw(at) {
+  asm "LDX R0, R1";
+  asm "INC R1";
+  asm "LDX R2, R1";
+  asm "SHL R2, 8";
+  asm "ADD R0, R2";
+  asm "RET";
+}
+
+func memcpy(dst, src, n) {
+  asm "CMP R3, 0";
+  asm "JZ __memcpy_e";
+  asm "__memcpy_l:";
+  asm "LDX R0, R2";
+  asm "STX R1, R0";
+  asm "INC R1";
+  asm "INC R2";
+  asm "DEC R3";
+  asm "JNZ __memcpy_l";
+  asm "__memcpy_e:";
+}

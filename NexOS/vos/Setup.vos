@@ -1,0 +1,391 @@
+// NexOS/vos/Setup.vos — NexOS Kurulum Medyası v2 (Vortex).
+// Floppy chain-boot ile 0x5000'e yüklenir. STEP 1/3 disk seçimi + format,
+// STEP 2/3 sistem dosyaları + canlı sayaç + doğrulama, STEP 3/3 gerçek reboot
+// (OUT 0x64 -> BIOS açılır, HDD'den devam). Arayüz dili İngilizce.
+// Vortex düzeni: çekirdek ham @1:20 (uzun olabilir), NEXFS super 8 / tablo 9 /
+// veri 10+ (asmbelly 4/5/6+ ile uyumsuz, taze kurulum gerekir).
+// Gerekir: Mem, Ui, Disk + üretim veriler (gen_kimg/gen_fs,
+// build_vos.bat üretir; commitlenmez).
+include "Mem.vos";
+include "Ui.vos";
+include "UiLib.vos";
+include "Disk.vos";
+include "gen_kimg.vos";
+include "gen_fs.vos";
+
+word d_sel = 0;
+word d_fmt = 0;
+word d_msg = 0;
+word sp_cur = 0;
+word sp_tot = 0;
+word sr_i = 0;
+word sr_r = 0;
+word sr_s = 0;
+
+string t_title = "NEXOS SETUP MEDIA";
+string t_p1 = "NEXOS SETUP";
+string t_p2 = "VERSION 2.0";
+string t_p3 = "3 STEP INSTALLER";
+string t_p4 = "PRESS ENTER";
+string t_adim1 = "STEP 1/3 SELECT TARGET DISK";
+string t_hdd = "HDD: ";
+string t_s2 = "SLOT2: ";
+string t_s3 = "SLOT3: ";
+string t_s4 = "SLOT4: ";
+string t_s5 = "SLOT5: ";
+string t_yok = "NONE";
+string t_bos = "EMPTY";
+string t_hint = "UP DOWN SELECT + ENTER";
+string t_expl = "TARGET DISK WILL BE FORMATTED";
+string t_m1 = "READ ONLY DISK - SELECT HDD";
+string t_m2 = "FORMAT DONE - PRESS ENTER";
+string t_m3 = "NO HDD FOUND";
+string t_adim2 = "STEP 2/3 COPY SYSTEM FILES";
+string t_copy = "COPYING TO HDD - PLEASE WAIT";
+string t_copied = "COPIED ";
+string t_bytes = " BYTES";
+string t_ver_kok = "KERNEL.BIN OK";
+string t_ver_fok = "FONT.BIN OK";
+string t_ver_nok = "NEXFS OK";
+string s_super = "NEXFS1";
+string t_press2 = "PRESS ENTER";
+string t_ver_no = "VERIFY FAILED";
+string t_adim3 = "STEP 3/3 REBOOT";
+string t_reboot = "INSTALL COMPLETE";
+string t_booting = "REBOOTING - BIOS WILL OPEN";
+string t_boothint = "THEN SELECT HDD IN BOOT MENU";
+string t_press = "PRESS ENTER TO REBOOT";
+string t_nil = "";
+
+func main() {
+  asm "MODE 0x13";
+  asm "CLS 0x0000";
+  ui_gradient();
+  asm "PAL 0, 0x0000";
+  asm "PAL 1, 0x0010";
+  asm "PAL 4, 0xA800";
+  asm "PAL 10, 0x07E0";
+  asm "PAL 11, 0x07FF";
+  asm "PAL 15, 0xFFFF";
+  asm "SETC 0";
+  ui_fillrect(0, 0, 600, 24);
+  s_welcome();
+  s_disk();
+  s_copy();
+  s_boot();
+  halt();
+}
+
+func s_panel_frame() {
+  ui_pen = 1;
+  ui_c1 = 11;
+  ui_ink = 15;
+  ui_center(320, 180);
+  ui_panel(ui_px, ui_py, 320, 180);
+  ui_pen = 4;
+  ui_ink = 15;
+  ui_titlebar(ui_px / 8, ui_py / 8, 40, addr(t_title));
+  ui_txtclear();
+}
+
+func s_wait_enter() {
+  byte swait = 0;
+  while (swait == 0) {
+    if (inp(0x31) != 0) {
+      if (inp(0x30) == 13) {
+        swait = 1;
+      }
+    }
+  }
+}
+
+func s_welcome() {
+  s_panel_frame();
+  ui_txtattr(11);
+  ui_txtgoto(21, 17);
+  ui_puts(addr(t_p1));
+  ui_txtattr(15);
+  ui_txtgoto(21, 19);
+  ui_puts(addr(t_p2));
+  ui_txtgoto(21, 21);
+  ui_puts(addr(t_p3));
+  ui_bl = addr(t_p4);
+  ui_bsel = 1;
+  ui_pen = 11;
+  ui_c1 = 15;
+  ui_ink = 0;
+  ui_button(27, 23, 20);
+  ui_txtrender();
+  s_wait_enter();
+}
+
+func s_slot_row(sidx, srow, sslot) {
+  sr_i = sidx;
+  sr_r = srow;
+  sr_s = sslot;
+  if (d_sel == sr_i) {
+    ui_pen = 11;
+    ui_ink = 0;
+    ui_bsel = 1;
+  } else {
+    ui_pen = 1;
+    ui_ink = 15;
+    ui_bsel = 0;
+  }
+  ui_c1 = 11;
+  ui_bl = addr(t_nil);
+  ui_button(20, sr_r, 32);
+  ui_txtgoto(22, sr_r);
+  if (sr_i == 1) {
+    ui_puts(addr(t_s2));
+  } else {
+    if (sr_i == 2) {
+      ui_puts(addr(t_s3));
+    } else {
+      if (sr_i == 3) {
+        ui_puts(addr(t_s4));
+      } else {
+        ui_puts(addr(t_s5));
+      }
+    }
+  }
+  if (d_slot_present(sr_s) == 1) {
+    d_slot_label(sr_s);
+  } else {
+    ui_puts(addr(t_bos));
+  }
+}
+
+func s_disk() {
+  d_sel = 0;
+  d_fmt = 0;
+  d_msg = 0;
+  byte sdone = 0;
+  while (sdone == 0) {
+    s_panel_frame();
+    ui_txtattr(11);
+    ui_txtgoto(21, 17);
+    ui_puts(addr(t_adim1));
+    if (d_sel == 0) {
+      ui_pen = 11;
+      ui_ink = 0;
+      ui_bsel = 1;
+    } else {
+      ui_pen = 1;
+      ui_ink = 15;
+      ui_bsel = 0;
+    }
+    ui_c1 = 11;
+    ui_bl = addr(t_nil);
+    ui_button(20, 19, 32);
+    ui_txtgoto(22, 19);
+    ui_puts(addr(t_hdd));
+    if (d_hdd_present() == 1) {
+      d_hdd_label();
+    } else {
+      ui_puts(addr(t_yok));
+    }
+    s_slot_row(1, 20, 2);
+    s_slot_row(2, 21, 3);
+    s_slot_row(3, 22, 4);
+    s_slot_row(4, 23, 5);
+    ui_txtattr(15);
+    ui_txtgoto(21, 25);
+    ui_puts(addr(t_hint));
+    ui_txtgoto(21, 26);
+    ui_puts(addr(t_expl));
+    if (d_msg == 1) {
+      ui_txtgoto(21, 27);
+      ui_puts(addr(t_m1));
+    } else {
+      if (d_msg == 2) {
+        ui_txtgoto(21, 27);
+        ui_puts(addr(t_m2));
+      } else {
+        if (d_msg == 3) {
+          ui_txtgoto(21, 27);
+          ui_puts(addr(t_m3));
+        }
+      }
+    }
+    ui_txtrender();
+    byte skey = 0;
+    byte sgot = 0;
+    while (sgot == 0) {
+      if (inp(0x31) != 0) {
+        skey = inp(0x30);
+        if (skey == 72 || skey == 80 || skey == 13) {
+          sgot = 1;
+        }
+      }
+    }
+    if (skey == 72) {
+      if (d_sel == 0) {
+        d_sel = 4;
+      } else {
+        d_sel = d_sel - 1;
+      }
+    } else {
+      if (skey == 80) {
+        if (d_sel == 4) {
+          d_sel = 0;
+        } else {
+          d_sel = d_sel + 1;
+        }
+      } else {
+        if (d_sel == 0) {
+          if (d_hdd_present() == 0) {
+            d_msg = 3;
+          } else {
+            if (d_fmt == 1) {
+              sdone = 1;
+            } else {
+              d_hdd_format();
+              d_fmt = 1;
+              d_msg = 2;
+            }
+          }
+        } else {
+          d_msg = 1;
+        }
+      }
+    }
+  }
+}
+
+func s_prog(scur, stot2) {
+  sp_cur = scur;
+  sp_tot = stot2;
+  ui_c0 = 1;
+  ui_pen = 10;
+  ui_c1 = 11;
+  ui_qcur = sp_cur;
+  ui_qtot = sp_tot;
+  ui_pbar(170, 196, 260, 10);
+  ui_wipe_text(21, 27, 26);
+  ui_txtattr(15);
+  ui_txtgoto(21, 27);
+  ui_puts(addr(t_copied));
+  ui_print_u16(sp_cur);
+  ui_txtchar(47);
+  ui_print_u16(sp_tot);
+  ui_puts(addr(t_bytes));
+  ui_txtrender();
+}
+
+func s_vfail() {
+  ui_txtattr(4);
+  ui_txtgoto(21, 29);
+  ui_puts(addr(t_ver_no));
+  ui_txtrender();
+  halt();
+}
+
+func s_copy() {
+  s_panel_frame();
+  ui_txtattr(11);
+  ui_txtgoto(21, 17);
+  ui_puts(addr(t_adim2));
+  ui_txtattr(15);
+  ui_txtgoto(21, 19);
+  ui_puts(addr(t_copy));
+  word sklen = k_len_lo + k_len_hi * 256;
+  word sktot = sklen;
+  word skw = 0;
+  word skprev = 99;
+  s_prog(0, sktot);
+  d_hdd_write_hdr(0x4000, k_entry, sklen);
+  d_hdd_seek(1, 20);
+  while (skw < sklen) {
+    d_hdd_write(peek(addr(kimg) + skw));
+    skw = skw + 1;
+    if (skw * 16 / sktot != skprev) {
+      skprev = skw * 16 / sktot;
+      s_prog(skw, sktot);
+    }
+  }
+  d_sect = 8;
+  d_off = 0;
+  d_src = addr(s_super);
+  d_len = 6;
+  d_hdd_write_img();
+  d_sect = 9;
+  d_off = 0;
+  d_src = addr(fs_tab);
+  d_len = 512;
+  d_hdd_write_img();
+  word skoff = 0;
+  byte skfx = 0;
+  while (skfx < fs_n) {
+    word skss = fs_tab[skfx * 32 + 20] + fs_tab[skfx * 32 + 21] * 256;
+    word sksl = fs_tab[skfx * 32 + 22] + fs_tab[skfx * 32 + 23] * 256;
+    d_sect = skss;
+    d_off = 0;
+    d_src = addr(fs_data) + skoff;
+    d_len = sksl;
+    d_hdd_write_img();
+    skoff = skoff + sksl;
+    skfx = skfx + 1;
+  }
+  d_sect = 1;
+  d_off = 20;
+  d_src = addr(kimg);
+  d_len = sklen;
+  if (d_hdd_verify() == 0) {
+    s_vfail();
+  }
+  ui_txtattr(15);
+  ui_txtgoto(21, 29);
+  ui_puts(addr(t_ver_kok));
+  ui_txtrender();
+  d_sect = 9;
+  d_off = 0;
+  d_src = addr(fs_tab);
+  d_len = 512;
+  if (d_hdd_verify() == 0) {
+    s_vfail();
+  }
+  skoff = 0;
+  skfx = 0;
+  while (skfx < fs_n) {
+    word svss = fs_tab[skfx * 32 + 20] + fs_tab[skfx * 32 + 21] * 256;
+    word svsl = fs_tab[skfx * 32 + 22] + fs_tab[skfx * 32 + 23] * 256;
+    d_sect = svss;
+    d_off = 0;
+    d_src = addr(fs_data) + skoff;
+    d_len = svsl;
+    if (d_hdd_verify() == 0) {
+      s_vfail();
+    }
+    skoff = skoff + svsl;
+    skfx = skfx + 1;
+  }
+  ui_txtgoto(21, 30);
+  ui_puts(addr(t_ver_nok));
+  ui_txtrender();
+  ui_txtgoto(21, 32);
+  ui_puts(addr(t_press2));
+  ui_txtrender();
+  s_wait_enter();
+}
+
+func s_boot() {
+  s_panel_frame();
+  ui_txtattr(11);
+  ui_txtgoto(21, 17);
+  ui_puts(addr(t_adim3));
+  ui_txtattr(15);
+  ui_txtgoto(21, 19);
+  ui_puts(addr(t_reboot));
+  ui_txtgoto(21, 21);
+  ui_puts(addr(t_booting));
+  ui_txtgoto(21, 23);
+  ui_puts(addr(t_boothint));
+  ui_txtgoto(21, 25);
+  ui_puts(addr(t_press));
+  ui_txtrender();
+  s_wait_enter();
+  asm "MOV R0, 254";
+  asm "OUT 0x64, R0";
+  halt();
+}

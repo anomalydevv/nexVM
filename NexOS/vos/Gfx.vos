@@ -1,0 +1,108 @@
+// NexOS/vos/Gfx.vos — piksel metin kitaplığı (font mutlak 0x6000'de).
+// İmleç g_cx/g_cy'de (sütun 0..74, satır 0..49). plotxy hızlı tek nokta.
+// Yazıdışı karakter '?' olur; satır sonu başa + alt satır, ekran sonu başa sarar.
+// Gerekir: Mem (glif okuma).
+include "Mem.vos";
+
+word g_cx = 0;
+word g_cy = 0;
+word g_p = 0;
+word g_num = 0;
+
+func plotxy(px, py) {
+  asm "PLOT R1, R2";
+}
+
+func g_goto(gx, gy) {
+  g_cx = gx;
+  g_cy = gy;
+}
+
+func g_home() {
+  g_cx = 0;
+  g_cy = 0;
+}
+
+func g_clear() {
+  asm "CLS 0x0000";
+  asm "SETC 15";
+  g_home();
+}
+
+func g_putc(gch) {
+  if (gch < 32 || gch >= 96) {
+    gch = 63;
+  }
+  word gbase = 0x6000 + (gch - 32) * 8;
+  word gx0 = g_cx * 8;
+  word gy0 = g_cy * 8;
+  word grow = 0;
+  byte gbit = 0;
+  while (grow < 8) {
+    byte gbits = peek(gbase + grow);
+    gbit = 0;
+    while (gbit < 8) {
+      if ((gbits & 128) != 0) {
+        plotxy(gx0 + gbit, gy0 + grow);
+      }
+      gbits = gbits << 1;
+      gbit = gbit + 1;
+    }
+    grow = grow + 1;
+  }
+  g_cx = g_cx + 1;
+  if (g_cx >= 75) {
+    g_cx = 0;
+    g_cy = g_cy + 1;
+    if (g_cy >= 50) {
+      g_cy = 0;
+    }
+  }
+}
+
+func g_puts(gp) {
+  g_p = gp;
+  word gch2 = peek(g_p);
+  while (gch2 != 0) {
+    g_putc(gch2);
+    g_p = g_p + 1;
+    gch2 = peek(g_p);
+  }
+}
+
+func g_wipe_cell() {
+  asm "SETC 0";
+  word gwx = g_cx * 8;
+  word gwy = g_cy * 8;
+  word gwr = 0;
+  word gwc = 0;
+  while (gwr < 8) {
+    gwc = 0;
+    while (gwc < 8) {
+      plotxy(gwx + gwc, gwy + gwr);
+      gwc = gwc + 1;
+    }
+    gwr = gwr + 1;
+  }
+  asm "SETC 15";
+}
+
+func g_print_u16(gv) {
+  g_num = gv;
+  word gmul = 10000;
+  byte gstarted = 0;
+  word gdig = 0;
+  while (gmul >= 10) {
+    gdig = 0;
+    while (g_num >= gmul) {
+      g_num = g_num - gmul;
+      gdig = gdig + 1;
+    }
+    if (gdig != 0 || gstarted != 0) {
+      g_putc(gdig + 48);
+      gstarted = 1;
+    }
+    gmul = gmul / 10;
+  }
+  g_putc(g_num + 48);
+}

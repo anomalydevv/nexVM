@@ -1,0 +1,35 @@
+// VortexScript demosu (SetupMedia --vos ile floppy'e yazılır).
+// Viqué: toplam + dizi + fonksiyon + for + if/else + outp/inp.
+// Beklenen sonuç: R0 = 45 (0+..+9), R1 = 7 (dizi toplamı % 256).
+// Not: R0/R1 BootFloppy çıktısında görünür (--boot).
+
+word total = 0;
+byte buf[4] = {1, 2, 3, 4};
+
+func add(a, b) {
+  return a + b;
+}
+
+func main() {
+  word i = 0;
+  for (i = 0; i < 10; i = i + 1) {
+    total = total + i;
+  }
+  word s = 0;
+  byte k = 0;
+  while (k < 4) {
+    s = s + buf[k];
+    k = k + 1;
+  }
+  if (total == 45) {
+    outp(0x1B, 65);
+  } else {
+    outp(0x1B, 63);
+  }
+  word r = add(total, 0);
+  if (r != 45 || s != 10) {
+    outp(0x1B, 69);
+  }
+  outp(0x1D, 2);
+  return r;
+}

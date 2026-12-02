@@ -1,0 +1,184 @@
+// NexOS/vos/Ui.vos — kurulum arayüz kitaplığı (metin katmanı + cyan tema).
+// Metin: 0x19/0x1A konum, 0x1B karakter, 0x1C renk, 0x1D komut (1=sil, 2=bas).
+// Piksel: ui_plot hızlı nokta; gradyan/dikdörtgen/çerçeve/silgi dar asm ile
+// (Vortex çağrısı başına piksel yavaş kalırdı).
+// Gerekir: Mem (ui_puts için peek).
+include "Mem.vos";
+
+word u_p = 0;
+word u_num = 0;
+
+func ui_plot(ux, uy) {
+  asm "PLOT R1, R2";
+}
+
+func ui_txtgoto(ux, uy) {
+  outp(0x19, ux);
+  outp(0x1A, uy);
+}
+
+func ui_txtattr(ua) {
+  outp(0x1C, ua);
+}
+
+func ui_txtchar(uc) {
+  outp(0x1B, uc);
+}
+
+func ui_txtclear() {
+  outp(0x1D, 1);
+}
+
+func ui_txtrender() {
+  outp(0x1D, 2);
+}
+
+func ui_puts(up) {
+  u_p = up;
+  word uch = peek(u_p);
+  while (uch != 0) {
+    outp(0x1B, uch);
+    u_p = u_p + 1;
+    uch = peek(u_p);
+  }
+}
+
+func ui_pal_cyan() {
+  word uj = 0;
+  word ug = 0;
+  word ub = 0;
+  word ucol = 0;
+  while (uj < 16) {
+    ug = (uj * 17 * 63) / 255;
+    ub = ((128 + uj * 8) * 31) / 255;
+    ucol = ug * 32 + ub;
+    outp(0x16, uj);
+    outp(0x17, ucol & 255);
+    outp(0x18, (ucol >> 8) & 255);
+    uj = uj + 1;
+  }
+}
+
+func ui_gradient() {
+  ui_pal_cyan();
+  asm "MOV R7, 0";
+  asm "__ug_y:";
+  asm "CMP R7, 400";
+  asm "JNC __ug_e";
+  asm "MOV R0, R7";
+  asm "MUL R0, 16";
+  asm "DIV R0, 400";
+  asm "SETCR R0";
+  asm "MOV R6, 0";
+  asm "__ug_x:";
+  asm "CMP R6, 600";
+  asm "JNC __ug_nx";
+  asm "PLOT R6, R7";
+  asm "INC R6";
+  asm "JMP __ug_x";
+  asm "__ug_nx:";
+  asm "INC R7";
+  asm "JMP __ug_y";
+  asm "__ug_e:";
+}
+
+func ui_fillrect(fx, fy, fw, fh) {
+  asm "MOV R5, R1";
+  asm "ADD R5, R3";
+  asm "MOV R6, R2";
+  asm "ADD R6, R4";
+  asm "MOV R3, R1";
+  asm "MOV R4, R2";
+  asm "__ufr_y:";
+  asm "CMP R4, R6";
+  asm "JNC __ufr_e";
+  asm "MOV R3, R1";
+  asm "__ufr_x:";
+  asm "CMP R3, R5";
+  asm "JNC __ufr_nx";
+  asm "PLOT R3, R4";
+  asm "INC R3";
+  asm "JMP __ufr_x";
+  asm "__ufr_nx:";
+  asm "INC R4";
+  asm "JMP __ufr_y";
+  asm "__ufr_e:";
+}
+
+func ui_print_u16(uv) {
+  u_num = uv;
+  word umul = 10000;
+  byte ust = 0;
+  word udig = 0;
+  while (umul >= 10) {
+    udig = 0;
+    while (u_num >= umul) {
+      u_num = u_num - umul;
+      udig = udig + 1;
+    }
+    if (udig != 0 || ust != 0) {
+      outp(0x1B, udig + 48);
+      ust = 1;
+    }
+    umul = umul / 10;
+  }
+  outp(0x1B, u_num + 48);
+}
+
+func ui_wipe_text(wx, wy, wn) {
+  asm "SETC 1";
+  asm "MOV R5, R1";
+  asm "MUL R5, 8";
+  asm "MOV R6, R2";
+  asm "MUL R6, 8";
+  asm "MOV R4, R3";
+  asm "MUL R4, 8";
+  asm "ADD R4, R5";
+  asm "MOV R3, R6";
+  asm "ADD R3, 8";
+  asm "MOV R1, R5";
+  asm "MOV R2, R6";
+  asm "__uwt_y:";
+  asm "CMP R2, R3";
+  asm "JNC __uwt_e";
+  asm "MOV R1, R5";
+  asm "__uwt_x:";
+  asm "CMP R1, R4";
+  asm "JNC __uwt_nx";
+  asm "PLOT R1, R2";
+  asm "INC R1";
+  asm "JMP __uwt_x";
+  asm "__uwt_nx:";
+  asm "INC R2";
+  asm "JMP __uwt_y";
+  asm "__uwt_e:";
+}
+
+func ui_border(bx, by, bw, bh) {
+  asm "MOV R5, R1";
+  asm "ADD R5, R3";
+  asm "MOV R6, R2";
+  asm "ADD R6, R4";
+  asm "MOV R7, R1";
+  asm "__ubd_x:";
+  asm "CMP R7, R5";
+  asm "JNC __ubd_y";
+  asm "PLOT R7, R2";
+  asm "MOV R0, R6";
+  asm "DEC R0";
+  asm "PLOT R7, R0";
+  asm "INC R7";
+  asm "JMP __ubd_x";
+  asm "__ubd_y:";
+  asm "MOV R7, R2";
+  asm "__ubd_yl:";
+  asm "CMP R7, R6";
+  asm "JNC __ubd_e";
+  asm "PLOT R1, R7";
+  asm "MOV R0, R5";
+  asm "DEC R0";
+  asm "PLOT R0, R7";
+  asm "INC R7";
+  asm "JMP __ubd_yl";
+  asm "__ubd_e:";
+}

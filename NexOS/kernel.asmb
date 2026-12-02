@@ -1,0 +1,62 @@
+// NexOS/kernel.asmb — NexOS çekirdek yükleyici v1.0 (guest asmbelly, bağımsız).
+// HDD boot ile 0x4000'e yüklenir. Fontu (SYSTEM/FONT.BIN) RAM 0x6000'e,
+// kabuğu (SYSTEM/TTY.BIN) 0x7000'e yükler ve girişine atlar.
+// Bulunamazsa piksel hata yazıp durur.
+
+CALL k_main
+HLT
+
+INCLUDE "gfxlib.asm"
+INCLUDE "fslib.asm"
+
+func k_main:
+  MODE 0x13
+  CLS 0x0000
+  PAL 0, 0x0000
+  PAL 15, 0xFFFF
+  SETC 15
+  MOV R1, k_fontnm
+  CALL fs_find
+  CMP R0, 0
+  JZ k_fail
+  MOV R6, R2
+  MOV R4, 0x6000
+  CALL fs_load
+  MOV R1, k_ttynm
+  CALL fs_find
+  CMP R0, 0
+  JZ k_fail
+  MOV R6, R2
+  MOV R4, 0x7000
+  CALL fs_load
+  JMPR R3
+k_fail:
+  MOV R0, 1
+  OUT 0x1D, R0
+  MOV R1, 15
+  OUT 0x1C, R1
+  MOV R1, 2
+  OUT 0x19, R1
+  MOV R1, 2
+  OUT 0x1A, R1
+  MOV R1, k_err
+  CALL k_tputs
+  MOV R0, 2
+  OUT 0x1D, R0
+  HLT
+
+func k_tputs:
+  MOV R2, R1
+k_tpl:
+  LDX R0, R2
+  CMP R0, 0
+  JZ k_tpe
+  OUT 0x1B, R0
+  INC R2
+  JMP k_tpl
+k_tpe:
+  RET
+
+string k_fontnm = "SYSTEM/FONT.BIN";
+string k_ttynm = "SYSTEM/TTY.BIN";
+string k_err = "BOOT FAIL: SYSTEM FILE MISSING";

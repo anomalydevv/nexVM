@@ -1,0 +1,225 @@
+// NexOS/vos/Disk.vos — HDD + floppy slot G/Ç (kurulum + zincir-boot için).
+// HDD: 0x3B SEC_LO 0x3C SEC_HI 0x3D OFF_LO 0x3E OFF_HI, 0x3F DATA (RW, oto-ilerler).
+// Slot: 0x34-0x37 DATA, 0x38 STAT (bit2=HDD, bit4/8/16/32=SLOT2..5), 0x3A SELSLOT.
+// Yazma/görüntü işleri d_sect/d_off/d_src/d_len globals üzerinden (Vortex en çok
+// 4 parametre alır, R5/R6'lı asmbelly imzaları buraya sığmaz).
+// d_hdd_load(): başlığı okuyup imajı RAM'e serer -> 1 + d_lentry, yoksa 0.
+// Gerekir: Mem.
+include "Mem.vos";
+
+word d_sect = 0;
+word d_off = 0;
+word d_src = 0;
+word d_len = 0;
+word d_lentry = 0;
+word dh_l = 0;
+word dh_e = 0;
+word dh_n = 0;
+word sl_s = 0;
+string d_empty = "EMPTY";
+
+func d_hdd_seek(ds, dso) {
+  outp(0x3B, ds & 255);
+  outp(0x3C, (ds >> 8) & 255);
+  outp(0x3D, dso & 255);
+  outp(0x3E, (dso >> 8) & 255);
+}
+
+func d_hdd_read() {
+  return inp(0x3F);
+}
+
+func d_hdd_write(dv) {
+  outp(0x3F, dv);
+}
+
+func d_hdd_present() {
+  if ((inp(0x38) & 64) != 0) {
+    return 1;
+  }
+  return 0;
+}
+
+func d_hdd_label() {
+  d_hdd_seek(0, 8);
+  word dlp = 0;
+  while (dlp < 11) {
+    outp(0x1B, inp(0x3F));
+    dlp = dlp + 1;
+  }
+}
+
+func d_hdd_format() {
+  d_hdd_seek(0, 0);
+  d_hdd_write(78);
+  d_hdd_write(88);
+  d_hdd_write(72);
+  d_hdd_write(68);
+  d_hdd_write(0);
+  d_hdd_write(64);
+  d_hdd_write(0);
+  d_hdd_write(0);
+  d_hdd_write(78);
+  d_hdd_write(69);
+  d_hdd_write(88);
+  d_hdd_write(79);
+  d_hdd_write(83);
+  word dfz = 0;
+  while (dfz < 6) {
+    d_hdd_write(32);
+    dfz = dfz + 1;
+  }
+  dfz = 0;
+  while (dfz < 491) {
+    d_hdd_write(0);
+    dfz = dfz + 1;
+  }
+  d_hdd_write(85);
+  d_hdd_write(170);
+}
+
+func d_hdd_write_hdr(dhl, dhe, dhn) {
+  dh_l = dhl;
+  dh_e = dhe;
+  dh_n = dhn;
+  d_hdd_seek(1, 0);
+  d_hdd_write(dh_l & 255);
+  d_hdd_write((dh_l >> 8) & 255);
+  d_hdd_write(dh_e & 255);
+  d_hdd_write((dh_e >> 8) & 255);
+  d_hdd_write(dh_n & 255);
+  d_hdd_write((dh_n >> 8) & 255);
+  word dhz = 0;
+  while (dhz < 14) {
+    d_hdd_write(0);
+    dhz = dhz + 1;
+  }
+}
+
+func d_hdd_write_img() {
+  d_hdd_seek(d_sect, d_off);
+  word dwi = 0;
+  while (dwi < d_len) {
+    d_hdd_write(peek(d_src + dwi));
+    dwi = dwi + 1;
+  }
+}
+
+func d_hdd_verify() {
+  d_hdd_seek(d_sect, d_off);
+  word dvv = 0;
+  while (dvv < d_len) {
+    word dwant = peek(d_src + dvv);
+    word dgot = inp(0x3F);
+    if (dgot != dwant) {
+      return 0;
+    }
+    dvv = dvv + 1;
+  }
+  return 1;
+}
+
+func d_hdd_load() {
+  d_hdd_seek(0, 0);
+  if (d_hdd_read() != 78) {
+    return 0;
+  }
+  if (d_hdd_read() != 88) {
+    return 0;
+  }
+  if (d_hdd_read() != 72) {
+    return 0;
+  }
+  if (d_hdd_read() != 68) {
+    return 0;
+  }
+  word dsk = 0;
+  while (dsk < 508) {
+    d_hdd_read();
+    dsk = dsk + 1;
+  }
+  word dlo = d_hdd_read();
+  word dhi = d_hdd_read();
+  word dld = dlo + dhi * 256;
+  word de0 = d_hdd_read();
+  word de1 = d_hdd_read();
+  d_lentry = de0 + de1 * 256;
+  word dn0 = d_hdd_read();
+  word dn1 = d_hdd_read();
+  word dln = dn0 + dn1 * 256;
+  if (d_hdd_read() != 0) {
+    return 0;
+  }
+  if (d_hdd_read() != 0) {
+    return 0;
+  }
+  dsk = 0;
+  while (dsk < 12) {
+    d_hdd_read();
+    dsk = dsk + 1;
+  }
+  if (dln == 0) {
+    return 0;
+  }
+  word dcp = 0;
+  while (dcp < dln) {
+    poke(dld + dcp, inp(0x3F));
+    dcp = dcp + 1;
+  }
+  return 1;
+}
+
+func d_slot_read(dsr) {
+  if (dsr == 2) {
+    return inp(0x34);
+  } else {
+    if (dsr == 3) {
+      return inp(0x35);
+    } else {
+      if (dsr == 4) {
+        return inp(0x36);
+      } else {
+        return inp(0x37);
+      }
+    }
+  }
+}
+
+func d_slot_rewind(dsw) {
+  outp(0x3A, dsw);
+}
+
+func d_slot_present(dsp) {
+  if ((inp(0x38) & (1 << dsp)) != 0) {
+    return 1;
+  }
+  return 0;
+}
+
+func d_slot_label(dsl) {
+  sl_s = dsl;
+  d_slot_rewind(sl_s);
+  byte dm0 = d_slot_read(sl_s);
+  byte dm1 = d_slot_read(sl_s);
+  byte dm2 = d_slot_read(sl_s);
+  byte dm3 = d_slot_read(sl_s);
+  if (dm0 != 78 || dm1 != 88 || dm2 != 70 || dm3 != 49) {
+    word dmem = addr(d_empty);
+    word dmc = peek(dmem);
+    while (dmc != 0) {
+      outp(0x1B, dmc);
+      dmem = dmem + 1;
+      dmc = peek(dmem);
+    }
+    return;
+  }
+  d_slot_read(sl_s);
+  d_slot_read(sl_s);
+  d_slot_read(sl_s);
+  d_slot_read(sl_s);
+  word dml = 0;
+  while (dml < 11) {
+    outp(0x1B, d_slot_read(sl_s));
+    dml = dml + 1;
+  }
+}

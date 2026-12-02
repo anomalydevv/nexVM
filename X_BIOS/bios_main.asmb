@@ -1,0 +1,93 @@
+// X_BIOS/bios_main.asmb — NEXVM BIOS giriş noktası (guest asmbelly, C# YOK).
+// Anakart PowerOn'da bu imajı RAM'e gölgeler, _start'tan koşar.
+
+JMP _start
+INCLUDE "abi.inc"
+INCLUDE "data.asm"
+INCLUDE "drivers.asm"
+INCLUDE "UI.asm"
+
+func _start:
+  MODE 0x13
+  MOV R1, 0
+  STORE [tab_state], R1
+  CALL boot_splash
+  CMP R0, 1
+  JZ to_setup
+  CALL hdd_bootable
+  CMP R0, 0
+  JNZ ab_ok1
+  MOV R1, s_hfail
+  CALL ser_puts
+  JMP auto_fail
+ab_ok1:
+  CALL hdd_boot
+  CMP R0, 1
+  JZ ab_ok2
+  MOV R1, s_hfail
+  CALL ser_puts
+  JMP auto_fail
+ab_ok2:
+  JMP chain_go
+auto_fail:
+  CALL boot_error
+to_setup:
+  CALL redraw_all
+ml:
+  CALL kbd_has
+  if (R0 != 0) {
+    CALL kbd_get
+    STORE [kbd_last], R0
+    if (R0 == 49) {
+      MOV R1, 0
+      STORE [tab_state], R1
+      CALL redraw_all
+    } else {
+    }
+    if (R0 == 50) {
+      MOV R1, 1
+      STORE [tab_state], R1
+      CALL redraw_all
+    } else {
+    }
+    if (R0 == 75) {
+      MOV R1, 0
+      STORE [tab_state], R1
+      CALL redraw_all
+    } else {
+    }
+    if (R0 == 77) {
+      MOV R1, 1
+      STORE [tab_state], R1
+      CALL redraw_all
+    } else {
+    }
+    if (R0 == 72) {
+      LOAD R1, [tab_state]
+      if (R1 == 1) {
+        CALL sel_up
+        CALL boot_cursor_update
+      } else {
+      }
+    } else {
+    }
+    if (R0 == 80) {
+      LOAD R1, [tab_state]
+      if (R1 == 1) {
+        CALL sel_down
+        CALL boot_cursor_update
+      } else {
+      }
+    } else {
+    }
+    if (R0 == 13) {
+      LOAD R1, [tab_state]
+      if (R1 == 1) {
+        CALL boot_selected
+      } else {
+      }
+    } else {
+    }
+  } else {
+  }
+  JMP ml

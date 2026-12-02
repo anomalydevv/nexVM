@@ -1,0 +1,20 @@
+# SDK (Build.bat ilk calismada tools/dotnet altina indirir, commitlenmez)
+tools/dotnet/
+# Derleme ciktilari
+**/bin/
+**/obj/
+publish/
+# Uretilen disket imaji (SetupMedia samples ile yeniden uretilir)
+*.floppy
+# Uretilen HDD imaji (SetupMedia --hdd-format ile yeniden uretilir, 8MB)
+*.hdd
+# Uretilen gömüler (NexOS/build.bat üretir, commitlenmez)
+NexOS/kernel.inc
+NexOS/font.inc
+NexOS/font.inc
+# Uretilen Vortex gömüleri (NexOS/vos/build_vos.bat üretir, commitlenmez)
+NexOS/vos/gen_*.vos
+# Kasa gecici dosyalari (sifreli dat + verifier COMMITLENIR, okul PC icin gerekli)
+auth/*.tmp
+auth/plain*
+.vs/

@@ -1,0 +1,19 @@
+// Demo OS kurulum kaynağı (asmbelly, C-şekerli). SetupMedia bunu floppy'ye gömer.
+CALL boot
+HLT
+func boot:
+  string msg = "A";
+  LOAD R0, [msg]
+  IN R1, 0x31
+  CMP R1, 0
+  JNZ kbd_var
+  MOV R2, 0
+  return R2;
+kbd_var:
+  IN R2, 0x30
+  if (R2 == 65 && R0 == 65) {
+    MOV R3, 1
+  } else {
+    MOV R3, 0
+  }
+  return R3;

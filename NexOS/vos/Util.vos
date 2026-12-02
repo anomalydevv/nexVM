@@ -1,0 +1,29 @@
+// NexOS/vos/Util.vos — NexFS tablo girdi yardımcıları (sınır-kontrollü).
+// Tablo: 16 girdi x 32 bayt @ 0x6200 (ad[20] + start u16 + boy u16 + giriş u16 + bayrak).
+// u_entry_addr(e): e=0..15 -> u_addr=0x6200+e*32, 1 döner; aralık dışı 0.
+// u_entry_u16(): u_addr+u_field (20/22/24) word okur -> u_val, 1; hatalı 0.
+// Gerekir: Mem.
+include "Mem.vos";
+
+word u_addr = 0;
+word u_field = 0;
+word u_val = 0;
+
+func u_entry_addr(e) {
+  if (e >= 16) {
+    return 0;
+  }
+  u_addr = 0x6200 + e * 32;
+  return 1;
+}
+
+func u_entry_u16() {
+  if (u_addr < 0x6200 || u_addr >= 0x6400) {
+    return 0;
+  }
+  if (u_field != 20 && u_field != 22 && u_field != 24) {
+    return 0;
+  }
+  u_val = peekw(u_addr + u_field);
+  return 1;
+}

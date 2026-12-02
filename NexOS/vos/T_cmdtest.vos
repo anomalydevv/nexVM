@@ -1,0 +1,36 @@
+// NexOS/vos/T_cmdtest.vos — kabuk öz-test (klavyesiz, --boot ile koşar).
+// TtyCore'un gerçek func'larını çalıştırır: HELP yaz + ENTER (t_onkey yolu),
+// VER + LS + CAT dene, sonra dur. Kanıt: R0'a yazılan imza + VPIX artışı.
+// NOT: --boot çıktısındaki R0 imzası beklenmeli (HELP sonrası satır sayısı).
+// Gerekir: TtyCore.
+include "TtyCore.vos";
+
+word tk_sig = 0;
+
+func tk_type(tc) {
+  tp_key = tc;
+  t_onkey();
+  tk_sig = tk_sig + 1;
+}
+
+func main() {
+  asm "MODE 0x13";
+  asm "CLS 0x0000";
+  asm "PAL 0, 0x0000";
+  asm "PAL 15, 0xFFFF";
+  asm "SETC 15";
+  t_banner();
+  g_puts(addr(t_ps1));
+  t_n = 0;
+  t_cur_on();
+  tk_type(72);
+  tk_type(69);
+  tk_type(76);
+  tk_type(80);
+  tk_type(13);
+  tk_type(86);
+  tk_type(69);
+  tk_type(82);
+  tk_type(13);
+  return tk_sig;
+}

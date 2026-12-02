@@ -1,0 +1,89 @@
+// NexOS/vos/Fs.vos — NexFS okuma (Vortex düzeni: süperblok sektör 8 +
+// tablo sektör 9 + veri 10+; asmbelly düzeni 4/5/6+ ile uyumsuz, taze kurulum gerekir).
+// Tablo her aramada mutlak 0x6200'e okunur (font 0x6000'in üstü; TTY 0x7000'de
+// 13KB'a kadar büyüyebilir, 0x9000 artık güvenli değil).
+// fs_find(q): q = NUL-bitişik adın mutlak adresi (addr() ile alınır).
+//   Bulunursa fs_start/fs_len/fs_entry dolar, 1 döner; yoksa 0.
+// fs_load(): fs_start/fs_len/fs_dest ile imajı mutlak RAM'e serer.
+// Gerekir: Mem, Util.
+include "Mem.vos";
+include "Util.vos";
+
+word fs_start = 0;
+word fs_len = 0;
+word fs_entry = 0;
+byte fs_found = 0;
+word fs_dest = 0;
+word fs_q = 0;
+
+func fs_seek(sect, off) {
+  outp(0x3B, sect & 255);
+  outp(0x3C, (sect >> 8) & 255);
+  outp(0x3D, off & 255);
+  outp(0x3E, (off >> 8) & 255);
+}
+
+func fs_read() {
+  return inp(0x3F);
+}
+
+func fs_find(q) {
+  fs_q = q;
+  fs_seek(9, 0);
+  word fsi = 0;
+  fsi = 0;
+  while (fsi < 512) {
+    poke(0x6200 + fsi, inp(0x3F));
+    fsi = fsi + 1;
+  }
+  byte fse = 0;
+  while (fse < 16) {
+    if (u_entry_addr(fse) == 0) {
+      fse = fse + 1;
+    } else {
+      byte fsk = 0;
+      byte fsok = 1;
+      while (fsk < 20) {
+        byte fqc = peek(fs_q + fsk);
+        byte ftc = peek(u_addr + fsk);
+        if (fqc == 0) {
+          if (ftc != 0) {
+            fsok = 0;
+          }
+          fsk = 99;
+        } else {
+          if (fqc != ftc) {
+            fsok = 0;
+            fsk = 99;
+          }
+        }
+        fsk = fsk + 1;
+      }
+      if (fsok == 1) {
+        u_field = 20;
+        u_entry_u16();
+        fs_start = u_val;
+        u_field = 22;
+        u_entry_u16();
+        fs_len = u_val;
+        u_field = 24;
+        u_entry_u16();
+        fs_entry = u_val;
+        fs_found = 1;
+        return 1;
+      }
+      fse = fse + 1;
+    }
+  }
+  fs_found = 0;
+  return 0;
+}
+
+func fs_load() {
+  fs_seek(fs_start, 0);
+  word fsj = 0;
+  while (fsj < fs_len) {
+    poke(fs_dest + fsj, inp(0x3F));
+    fsj = fsj + 1;
+  }
+}

@@ -1,0 +1,33 @@
+// VortexScript örneği 2: metin + dizi + fonksiyon + while.
+// Ekrana "VORTEX!" yazar, R0 ile sağlama döndürür (beklenen: 11).
+// Derleme: SetupMedia --vos vortex_hello.vos --out hello.floppy --load 0x5000
+
+string msg = "VORTEX";
+byte pal[4] = {1, 2, 3, 4};
+
+func sum3(a, b, c) {
+  return a + b + c;
+}
+
+func putc(ch) {
+  outp(27, ch);
+  return ch;
+}
+
+func main() {
+  word i = 0;
+  word n = 0;
+  while (msg[i] != 0) {
+    putc(msg[i]);
+    n = n + 1;
+    i = i + 1;
+  }
+  word cs = sum3(n, pal[0], pal[3]);
+  if (cs == 11) {
+    putc(33);
+  } else {
+    putc(63);
+  }
+  outp(29, 2);
+  return cs;
+}
