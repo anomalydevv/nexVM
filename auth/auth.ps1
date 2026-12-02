@@ -117,8 +117,27 @@ while ($true) {
     } else { Write-Host "gh kurulu degil (https://cli.github.com)." }
   } elseif ($c -eq "3") {
     Push-Location $RepoRoot
-    try { git -c http.extraHeader="AUTHORIZATION: bearer $token" push --set-upstream origin HEAD }
-    finally { Pop-Location }
+    try {
+      # once yetki denetimi: barbosa token uretmek gerekir
+      $ru = (git config --get remote.origin.url).Trim()
+      $m = [regex]::Match($ru, "github\.com[:/]([^/]+)/([^/\.]+)")
+      if ($m.Success) {
+        try {
+          $ri = Invoke-RestMethod -Headers @{ Authorization = "Bearer $token"; "User-Agent" = "nexvm-coz" } ("https://api.github.com/repos/" + $m.Groups[1].Value + "/" + $m.Groups[2].Value)
+          if (-not $ri.permissions.push) { throw "push yok" }
+        } catch {
+          Write-Host "Bu token repoya push edemiyor (repo yetkisi eksik)."
+          Write-Host "Token sayfasi aciliyor: repo isaretli YENI token uret, sonra sil.bat + coz.bat ile kurulumu yenile."
+          try { Start-Process "https://github.com/settings/tokens/new?scopes=repo&description=nexvm-okul" } catch {}
+          continue
+        }
+      }
+      $pair = "x-access-token:" + $token
+      $b64 = [System.Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($pair))
+      $pair = $null
+      git -c http.extraHeader="AUTHORIZATION: Basic $b64" push --set-upstream origin HEAD
+      $b64 = $null
+    } finally { Pop-Location }
   } elseif ($c -eq "0") { break }
 }
 $token = $null
