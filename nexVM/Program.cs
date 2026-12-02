@@ -62,8 +62,10 @@ namespace nexVM
         {
             var mb = new Hardware.MotherBoard(600, 400, 1000000);
             mb.InsertBios(new Hardware.ROM("bios", System.IO.File.ReadAllBytes(romPath)));
+            AttachFloppies(mb);
             mb.PowerOn();
             var monitor = new Hardware.Monitor(mb.Gpu, windowWidth: 1200, windowHeight: 800, pixelSize: 2);
+            monitor.KeyboardFeed = mb.Cpu.Io;
             monitor.VBlankPulse = on =>
             {
                 mb.Gpu.VBlank = on;
@@ -79,12 +81,50 @@ namespace nexVM
             return 0;
         }
 
+        // Slots/*.floppy imajlarını ada göre slotlara takar (SLOT3.testos.floppy -> 3).
+        // Ortam takma işlemidir (gerçekte disket sürmek gibi); VM koşarken host okunmaz.
+        static void AttachFloppies(Hardware.MotherBoard mb)
+        {
+            string? dir = null;
+            foreach (var b in new[] { Environment.CurrentDirectory, AppContext.BaseDirectory })
+            {
+                string? d = b;
+                for (int i = 0; i < 6 && d != null; i++)
+                {
+                    string c = Path.Combine(d, "Slots");
+                    if (Directory.Exists(c)) { dir = c; break; }
+                    d = Path.GetDirectoryName(d);
+                }
+                if (dir != null) break;
+            }
+            if (dir == null) return;
+            foreach (var f in Directory.GetFiles(dir, "SLOT*.floppy").OrderBy(x => x))
+            {
+                string n = Path.GetFileName(f).ToUpperInvariant();
+                if (n.Length < 5 || n[4] < '0' || n[4] > '5') continue;
+                int slot = n[4] - '0';
+                try
+                {
+                    var fd = Hardware.FloppyDisk.LoadFile(f);
+                    if (mb.Slots.GetSlot(slot) != null)
+                        Console.WriteLine($"SLOT{slot} dolu, {n} atlandi (once takilan gecerli)");
+                    else
+                    {
+                        mb.AttachDevice(slot, fd);
+                        Console.WriteLine($"SLOT{slot}: {n} [{fd.Label}] takildi");
+                    }
+                }
+                catch (Exception e) { Console.WriteLine($"SLOT{slot} {n} bozuk: {e.Message}"); }
+            }
+        }
+
         // Penceresiz BIOS kanıtı: headless koş, metin tamponunu + VRAM'ı dök.
         static int BiosHeadless(string romPath, string stepsStr, string? key)
         {
             if (!long.TryParse(stepsStr, out long steps)) steps = 3000000;
             var mb = new Hardware.MotherBoard(600, 400, 1000000);
             mb.InsertBios(new Hardware.ROM("bios", System.IO.File.ReadAllBytes(romPath)));
+            AttachFloppies(mb);
             mb.PowerOn();
             // Boşta bekleyen BIOS'a tuş ver (örn. "2" veya "0x4D" = sağ ok):
             // virgülle ayrılmış liste, her öğe ya karakter ya 0x.. baytıdır.
@@ -123,6 +163,7 @@ namespace nexVM
                 sb.AppendLine();
             }
             Console.WriteLine($"STEPS={n} HALTED={mb.Cpu.Halted} PC=0x{mb.Cpu.PC:X4} VPIX={vpix}");
+            Console.WriteLine($"REG R0={mb.Cpu.Registers[0]} R1={mb.Cpu.Registers[1]} R2={mb.Cpu.Registers[2]} R3={mb.Cpu.Registers[3]} KBDQ={mb.Cpu.Io.KbdCount}");
             Console.WriteLine(sb.ToString());
             return 0;
         }
@@ -527,6 +568,63 @@ namespace nexVM
             while (!cpu12.Halted && guard++ < 1000) cpu12.Step();
             try { System.IO.Directory.Delete(tmpDir, true); } catch { }
             Check(cpu12.Halted && cpu12.Registers[0] == 9, $"include R0={cpu12.Registers[0]}");
+
+            // --- Asmbelly iç-içe if (BIOS sekme/menü mantığı) ---
+            var cpuN = new CPU(0, traceR1: false);
+            cpuN.LoadAsmbelly(@"
+                CALL t
+                HLT
+                func t:
+                  MOV R0, 80
+                  if (R0 == 80) {
+                    MOV R1, 1
+                    if (R1 == 1) {
+                      MOV R0, 7
+                    } else {
+                    }
+                  } else {
+                  }
+                  return R0;
+            ");
+            guard = 0;
+            while (!cpuN.Halted && guard++ < 1000) cpuN.Step();
+            Check(cpuN.Halted && cpuN.Registers[0] == 7, $"ic-ice if R0={cpuN.Registers[0]}");
+
+            // --- JMPR + 0x3A slot seç/sar + floppy etiketi ---
+            var cpuJ = new CPU(0, traceR1: false);
+            cpuJ.LoadAsm(@"
+                MOV R1, hedef
+                JMPR R1
+                MOV R0, 0
+                HLT
+            hedef:
+                MOV R0, 123
+                HLT
+            ");
+            guard = 0;
+            while (!cpuJ.Halted && guard++ < 1000) cpuJ.Step();
+            Check(cpuJ.Halted && cpuJ.Registers[0] == 123, $"jmpr R0={cpuJ.Registers[0]}");
+
+            var cpuS = new CPU(0, traceR1: false);
+            cpuS.Io.Attach(3, new ROM("t", new byte[] { 0xAA, 0xBB }));
+            cpuS.LoadAsm(@"
+                IN R0, 0x35
+                IN R1, 0x35
+                MOV R4, 3
+                OUT 0x3A, R4
+                IN R2, 0x35
+                IN R3, 0x3A
+                HLT
+            ");
+            guard = 0;
+            while (!cpuS.Halted && guard++ < 1000) cpuS.Step();
+            Check(cpuS.Halted && cpuS.Registers[0] == 0xAA && cpuS.Registers[1] == 0xBB
+                && cpuS.Registers[2] == 0xAA && cpuS.Registers[3] == 3,
+                $"slotsel R0={cpuS.Registers[0]:X2} R1={cpuS.Registers[1]:X2} R2={cpuS.Registers[2]:X2} R3={cpuS.Registers[3]}");
+
+            var fl = FloppyDisk.Format(0x1000, 0x1000, new byte[] { 0x1D }, "", "TESTOS");
+            Check(fl.Label == "TESTOS" && fl.Image[8] == (byte)'T' && fl.Image[13] == (byte)'S' && fl.Image[18] == (byte)' ',
+                $"floppy label '{fl.Label}'");
 
             Console.WriteLine(fails == 0 ? "SELFTEST OK" : $"SELFTEST {fails} BAŞARISIZ");
             return fails == 0 ? 0 : 1;

@@ -83,7 +83,8 @@ namespace nexVM.Hardware
         JLE = 0x31,
         LDX = 0x32,
         STX = 0x33,
-        SETCR = 0x34
+        SETCR = 0x34,
+        JMPR = 0x35
     }
 
     public readonly struct Instruction
@@ -435,7 +436,7 @@ namespace nexVM.Hardware
             return op switch
             {
                 "NOP" or "RET" or "RTI" or "HLT" or "CLI" or "SEI" => 1,
-                "INC" or "DEC" or "NOT" or "POP" or "MODE" or "SETC" or "PLOT" or "SETCR" => 2,
+                "INC" or "DEC" or "NOT" or "POP" or "MODE" or "SETC" or "PLOT" or "SETCR" or "JMPR" => 2,
                 "MOV" or "ADD" or "SUB" or "MUL" or "DIV" or "MOD"
                 or "AND" or "OR" or "XOR" or "CMP" or "TEST" => rr(a) ? 2 : 4,
                 "LDX" or "STX" => 2,
@@ -532,6 +533,7 @@ namespace nexVM.Hardware
                 case "LDX": b.Add(0x32); b.Add(RR(a[0], a[1])); break; // LDX Rdst, Rptr: Rdst = [Rptr]
                 case "STX": b.Add(0x33); b.Add(RR(a[0], a[1])); break; // STX Rptr, Rsrc: [Rptr] = Rsrc
                 case "SETCR": b.Add(0x34); b.Add(Reg(a[0])); break; // SETCR Rr: kalem = Rr & 15 (dinamik renk)
+                case "JMPR": b.Add(0x35); b.Add(Reg(a[0])); break; // JMPR Rr: PC = Rr (dolaylı atlama, bootloader)
                 default: throw new Exception($"Bilinmeyen komut: {op} (0x{at:X4})");
             }
             return b.ToArray();
@@ -573,7 +575,7 @@ namespace nexVM.Hardware
                 case Opcode.DIV: case Opcode.MOD: case Opcode.AND: case Opcode.OR:
                 case Opcode.XOR: case Opcode.CMP: case Opcode.TEST:
                     return (new Instruction((Opcode)op, (byte)(B(1) >> 4), (byte)(B(1) & 15)), 2);
-                case Opcode.INC: case Opcode.DEC: case Opcode.NOT: case Opcode.POP: case Opcode.SETCR:
+                case Opcode.INC: case Opcode.DEC: case Opcode.NOT: case Opcode.POP: case Opcode.SETCR: case Opcode.JMPR:
                     return (new Instruction((Opcode)op, (byte)(B(1) & 15)), 2);
                 case Opcode.LDX: case Opcode.STX:
                     return (new Instruction((Opcode)op, (byte)(B(1) >> 4), (byte)(B(1) & 15)), 2);
@@ -633,7 +635,7 @@ namespace nexVM.Hardware
             Opcode.MODE => 50,
             Opcode.CLS => 200,
             Opcode.SHDR => 8,
-            Opcode.HLT or Opcode.NOP or Opcode.CLI or Opcode.SEI or Opcode.SETC or Opcode.SHDU or Opcode.SETCR => 1,
+            Opcode.HLT or Opcode.NOP or Opcode.CLI or Opcode.SEI or Opcode.SETC or Opcode.SHDU or Opcode.SETCR or Opcode.JMPR => 1,
             _ => 2
         };
 

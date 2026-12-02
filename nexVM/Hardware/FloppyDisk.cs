@@ -8,6 +8,7 @@ namespace nexVM.Hardware
     // Dosya örneği: Slots/SLOT3.os_setup_media.floppy
     // Düzen (hepsi VM içi, host çalıştırma yok):
     //   [0..511]     BOOT (zorunlu — sistem burayı okumadan açılmaz, büyü "NXF1")
+    //   [0..3]       büyü NXF1 | [4..7] progLoad+progEntry | [8..18] volume etiketi (11, FAT ruhu)
     //   [512..515]   progLoad u16 + progEntry u16 (hangi kod nereye yüklenecek)
     //   [516..519]   progLen u32
     //   [520..523]   shaderOff u32 + shaderLen u32  (520..527)
@@ -22,6 +23,7 @@ namespace nexVM.Hardware
 
         public ushort ProgLoad;
         public ushort ProgEntry;
+        public string Label = "";
         public byte[] ProgImage = Array.Empty<byte>();
         public string ShaderSrc = "";
 
@@ -34,13 +36,15 @@ namespace nexVM.Hardware
 
         public override int MandatoryBytes => BootSize;
 
-        public static FloppyDisk Format(ushort progLoad, ushort progEntry, byte[] progImage, string shaderSrc)
+        public static FloppyDisk Format(ushort progLoad, ushort progEntry, byte[] progImage, string shaderSrc, string label = "")
         {
             var f = new FloppyDisk();
             f.ProgLoad = progLoad;
             f.ProgEntry = progEntry;
             f.ProgImage = progImage ?? Array.Empty<byte>();
             f.ShaderSrc = shaderSrc ?? "";
+            f.Label = (label ?? "").ToUpperInvariant();
+            if (f.Label.Length > 11) f.Label = f.Label[..11];
             f.Rebuild();
             return f;
         }
@@ -52,6 +56,8 @@ namespace nexVM.Hardware
             Array.Copy(boot, 0, Image, 0, 4);
             Image[4] = (byte)ProgLoad; Image[5] = (byte)(ProgLoad >> 8);
             Image[6] = (byte)ProgEntry; Image[7] = (byte)(ProgEntry >> 8);
+            byte[] lab = Encoding.ASCII.GetBytes(Label.PadRight(11));
+            Array.Copy(lab, 0, Image, 8, 11);
             // boot imzası: son 2 byte 0x55 0xAA (gerçek floppy gibi)
             Image[510] = 0x55; Image[511] = 0xAA;
 
@@ -92,6 +98,7 @@ namespace nexVM.Hardware
                 throw new Exception("Floppy başlığı bozuk (uzunluk/offsets)");
             ProgImage = new byte[pl];
             Array.Copy(Image, 532, ProgImage, 0, pl);
+            Label = Encoding.ASCII.GetString(Image, 8, 11).Trim('\0', ' ');
             ShaderSrc = Encoding.ASCII.GetString(Image, shOff, Math.Max(0, shLen - 1)).TrimEnd('\0');
         }
 

@@ -153,6 +153,107 @@ func sys_frame:
   IN R0, 0x00
   RET
 
+// ---- disket sürücü (SLOT2-5, cursor semantikli) ----
+// R5 = slot (2..5) -> R0 = byte (yalnız R0 bozulur)
+func slot_read:
+  CMP R5, 2
+  JNZ sr_3
+  IN R0, 0x34
+  RET
+sr_3:
+  CMP R5, 3
+  JNZ sr_4
+  IN R0, 0x35
+  RET
+sr_4:
+  CMP R5, 4
+  JNZ sr_5
+  IN R0, 0x36
+  RET
+sr_5:
+  IN R0, 0x37
+  RET
+
+// R5 = slot -> cursor başa sarılır
+func slot_rewind:
+  MOV R0, R5
+  OUT 0x3A, R0
+  RET
+
+// floppy chain-boot: R5 = slot -> R0=1 + R1=entry (ok) / R0=0 (bozuk)
+// Başlığı doğrular (NXF1), progLoad/progEntry/progLen okur, imajı RAM'e serer.
+func floppy_boot:
+  CALL slot_rewind
+  CALL slot_read
+  CMP R0, 78
+  JNZ fb_fail
+  CALL slot_read
+  CMP R0, 88
+  JNZ fb_fail
+  CALL slot_read
+  CMP R0, 70
+  JNZ fb_fail
+  CALL slot_read
+  CMP R0, 49
+  JNZ fb_fail
+  MOV R6, 508
+fb_sk:
+  CMP R6, 0
+  JZ fb_hd
+  CALL slot_read
+  DEC R6
+  JMP fb_sk
+fb_hd:
+  CALL slot_read
+  MOV R6, R0
+  CALL slot_read
+  MOV R2, R0
+  SHL R2, 8
+  ADD R6, R2
+  CALL slot_read
+  MOV R3, R0
+  CALL slot_read
+  MOV R2, R0
+  SHL R2, 8
+  ADD R3, R2
+  CALL slot_read
+  MOV R7, R0
+  CALL slot_read
+  MOV R2, R0
+  SHL R2, 8
+  ADD R7, R2
+  CALL slot_read
+  CMP R0, 0
+  JNZ fb_fail
+  CALL slot_read
+  CMP R0, 0
+  JNZ fb_fail
+  MOV R2, 12
+fb_sk2:
+  CMP R2, 0
+  JZ fb_cp
+  CALL slot_read
+  DEC R2
+  JMP fb_sk2
+fb_cp:
+  CMP R7, 0
+  JZ fb_fail
+fb_lp:
+  CMP R7, 0
+  JZ fb_ok
+  CALL slot_read
+  STX R6, R0
+  INC R6
+  DEC R7
+  JMP fb_lp
+fb_ok:
+  MOV R1, R3
+  MOV R0, 1
+  RET
+fb_fail:
+  MOV R0, 0
+  RET
+
 // ---- grafik ilkelleri (R1=x R2=y; yalnız R0 bozulur) ----
 func plot_xy:
   MOV R0, R1

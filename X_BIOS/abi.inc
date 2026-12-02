@@ -11,6 +11,7 @@
 // PAYLAŞILAN HAFIZA (zero-page, düşük RAM çipinde):
 //   tab_state        ; u8: 0 = SYSTEMINFO, 1 = BOOT
 //   kbd_last         ; u8: son okunan klavye baytı
+//   boot_sel         ; u8: BOOT sekmesinde seçili satır (0..3 = SLOT2..5)
 //
 // PORT TABLOSU (donanım, değişmez):
 //   metin: 0x19 COL 0x1A ROW (RW) | 0x1B CHAR (WO, 10 = yeni satır)
@@ -20,6 +21,9 @@
 //   klavye: 0x30 DATA (RO, FIFO) | 0x31 STAT (RO: 1 = veri var)
 //           tuşlar: '1' (0x31) SYSINFO | '2' (0x32) BOOT
 //                   sol ok (0x4B) SYSINFO | sağ ok (0x4D) BOOT
+//                   yukarı (0x48) / aşağı (0x50) BOOT seçimi | gir (0x0D) başlat
+//   disket: 0x34-0x37 SLOT2-5 DATA (RO, cursor ilerler) | 0x38 STAT (bitmask)
+//           0x3A SELSLOT (RW: yazınca seçer + cursoru başa sarar)
 //   fare: 0x32 DATA | 0x33 STAT
 //
 // SABİT DİZELER (BIOS anakartı tanır, değişmezler data.asm'de):
@@ -28,3 +32,4 @@
 
 var tab_state = 0;
 var kbd_last = 0;
+var boot_sel = 0;

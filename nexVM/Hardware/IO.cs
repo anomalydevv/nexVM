@@ -36,6 +36,7 @@ namespace nexVM.Hardware
         public const int P_SLOT_BASE = 0x34; // SLOT2..SLOT5 data: 0x34+ (slot-2)
         public const int P_SLOT_STAT = 0x38; // takılı cihaz var mı (bitmask bit2..5)
         public const int P_CTRL = 0x39;
+        public const int P_SEL = 0x3A; // seçili slot (RW; yazınca cursor 0'a sarılır)
 
         private readonly Queue<byte> _kbd = new();
         private readonly Queue<MousePkt> _mouse = new();
@@ -93,6 +94,16 @@ namespace nexVM.Hardware
 
         public ROM? GetSlot(int slot) => (slot >= 0 && slot < SlotCount) ? _slots[slot] : null;
 
+        // Seçili slot (2..5): yazınca seçer VE cursoru başa sarar (kafa track 0'a döner).
+        private int _sel = 2;
+        public int SelectedSlot => _sel;
+        public void SelectSlot(int slot)
+        {
+            if (slot < 2 || slot > 5) return;
+            _sel = slot;
+            GetSlot(slot)?.Rewind();
+        }
+
         // SLOT2 dinlenirse: takılı ROM'un cursorundaki byte döner (asmbelly ile okunabilir).
         // Klavye binary datası SLOT0'dan, mouse SLOT1'den okunur — asmbelly IN ile dinler.
         public byte ReadPort(int p)
@@ -104,6 +115,7 @@ namespace nexVM.Hardware
                 P_MOUSE_DATA => _mouse.Count > 0 ? _mouse.Dequeue().Packed : (byte)0,
                 P_MOUSE_STAT => (byte)(_mouse.Count > 0 ? 1 : 0),
                 P_SLOT_STAT => SlotMask(),
+                P_SEL => (byte)_sel,
                 0x34 or 0x35 or 0x36 or 0x37 => ReadGenericSlot((p & 0xFF) - P_SLOT_BASE + 2),
                 _ => 0,
             };
@@ -116,6 +128,7 @@ namespace nexVM.Hardware
                 if ((v & 1) != 0) ClearKbd();
                 if ((v & 2) != 0) ClearMouse();
             }
+            else if ((p & 0xFF) == P_SEL) SelectSlot(v);
             // SLOT data portları salt-okunur (cihazdan VM'e akar) — yazım yok.
         }
 

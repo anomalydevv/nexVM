@@ -186,7 +186,77 @@ func ui_sysinfo:
   OUT 0x1D, R0
   RET
 
-// ---- BOOT screen (empty for now) ----
+// R5 = slot -> etiketi yazar (büyü bozuksa NO OS)
+func slot_describe:
+  CALL slot_rewind
+  CALL slot_read
+  CMP R0, 78
+  JNZ sd_no
+  CALL slot_read
+  CMP R0, 88
+  JNZ sd_no
+  CALL slot_read
+  CMP R0, 70
+  JNZ sd_no
+  CALL slot_read
+  CMP R0, 49
+  JNZ sd_no
+  CALL slot_read
+  CALL slot_read
+  CALL slot_read
+  CALL slot_read
+  MOV R6, 11
+sd_l:
+  CMP R6, 0
+  JZ sd_e
+  CALL slot_read
+  OUT 0x1B, R0
+  DEC R6
+  JMP sd_l
+sd_e:
+  RET
+sd_no:
+  MOV R1, s_noos
+  CALL txt_puts
+  RET
+
+func sel_up:
+  LOAD R0, [boot_sel]
+  CMP R0, 0
+  JNZ su_d
+  MOV R0, 3
+  STORE [boot_sel], R0
+  RET
+su_d:
+  DEC R0
+  STORE [boot_sel], R0
+  RET
+
+func sel_down:
+  LOAD R0, [boot_sel]
+  CMP R0, 3
+  JNZ sd_i
+  MOV R0, 0
+  STORE [boot_sel], R0
+  RET
+sd_i:
+  INC R0
+  STORE [boot_sel], R0
+  RET
+
+// seçili floppy'yi zincirle başlatır (başarısızsa sessizce döner)
+func boot_selected:
+  LOAD R0, [boot_sel]
+  ADD R0, 2
+  MOV R5, R0
+  CALL floppy_boot
+  CMP R0, 1
+  JNZ bs_e
+  JMPR R1
+bs_e:
+  RET
+
+// ---- BOOT screen: lists attached floppies, chain-boots the selected one ----
 func ui_boot:
   CLS 0xEF1A
   CALL ui_header
@@ -222,27 +292,112 @@ func ui_boot:
   MOV R1, 0
   CALL txt_attr
   MOV R1, 2
+  MOV R2, 11
+  CALL txt_goto
+  LOAD R0, [boot_sel]
+  CMP R0, 0
+  JNZ ub_n0
+  MOV R1, 62
+  CALL txt_char
+  JMP ub_y0
+ub_n0:
+  MOV R1, 32
+  CALL txt_char
+ub_y0:
+  MOV R1, s_s2
+  CALL txt_puts
+  IN R0, 0x38
+  TEST R0, 4
+  JZ ub_e2
+  MOV R5, 2
+  CALL slot_describe
+  JMP ub_x2
+ub_e2:
+  MOV R1, s_empty
+  CALL txt_puts
+ub_x2:
+  MOV R1, 2
   MOV R2, 12
   CALL txt_goto
-  MOV R1, t_soon
+  LOAD R0, [boot_sel]
+  CMP R0, 1
+  JNZ ub_n1
+  MOV R1, 62
+  CALL txt_char
+  JMP ub_y1
+ub_n1:
+  MOV R1, 32
+  CALL txt_char
+ub_y1:
+  MOV R1, s_s3
   CALL txt_puts
-  SETC 1
-  MOV R1, 16
-  MOV R2, 120
-  MOV R3, 300
-  CALL hline
-  MOV R1, 16
-  MOV R2, 180
-  MOV R3, 300
-  CALL hline
-  MOV R1, 16
-  MOV R2, 120
-  MOV R3, 60
-  CALL vline
-  MOV R1, 315
-  MOV R2, 120
-  MOV R3, 60
-  CALL vline
+  IN R0, 0x38
+  TEST R0, 8
+  JZ ub_e3
+  MOV R5, 3
+  CALL slot_describe
+  JMP ub_x3
+ub_e3:
+  MOV R1, s_empty
+  CALL txt_puts
+ub_x3:
+  MOV R1, 2
+  MOV R2, 13
+  CALL txt_goto
+  LOAD R0, [boot_sel]
+  CMP R0, 2
+  JNZ ub_n4
+  MOV R1, 62
+  CALL txt_char
+  JMP ub_y4
+ub_n4:
+  MOV R1, 32
+  CALL txt_char
+ub_y4:
+  MOV R1, s_s4
+  CALL txt_puts
+  IN R0, 0x38
+  TEST R0, 16
+  JZ ub_e4
+  MOV R5, 4
+  CALL slot_describe
+  JMP ub_x4
+ub_e4:
+  MOV R1, s_empty
+  CALL txt_puts
+ub_x4:
+  MOV R1, 2
+  MOV R2, 14
+  CALL txt_goto
+  LOAD R0, [boot_sel]
+  CMP R0, 3
+  JNZ ub_n5
+  MOV R1, 62
+  CALL txt_char
+  JMP ub_y5
+ub_n5:
+  MOV R1, 32
+  CALL txt_char
+ub_y5:
+  MOV R1, s_s5
+  CALL txt_puts
+  IN R0, 0x38
+  TEST R0, 32
+  JZ ub_e5
+  MOV R5, 5
+  CALL slot_describe
+  JMP ub_x5
+ub_e5:
+  MOV R1, s_empty
+  CALL txt_puts
+ub_x5:
+  MOV R1, 8
+  CALL txt_attr
+  MOV R1, 2
+  MOV R2, 16
+  CALL txt_goto
+  MOV R1, t_bootkeys
+  CALL txt_puts
   MOV R0, 2
   OUT 0x1D, R0
   RET

@@ -1,0 +1,52 @@
+// X_TestOS/testos.asmb — TestOS v1.0 (guest asmbelly, bagimsiz isletim sistemi).
+// Floppy uzerinden chain-boot ile 0x1000'e yuklenir, ekrana yazi yazar.
+// BIOS'a ihtiyaci yok: metin portlarini kendisi surer.
+
+CALL tos_main
+HLT
+
+func tos_main:
+  MODE 0x13
+  CLS 0x0000
+  MOV R0, 1
+  OUT 0x1D, R0
+  MOV R1, 15
+  OUT 0x1C, R1
+  MOV R1, 2
+  MOV R2, 2
+  OUT 0x19, R1
+  OUT 0x1A, R2
+  MOV R1, t_l1
+  CALL tputs
+  MOV R1, t_l2
+  CALL tputs
+  MOV R1, t_l3
+  CALL tputs
+  MOV R1, t_l4
+  CALL tputs
+  MOV R1, t_l5
+  CALL tputs
+  MOV R0, 2
+  OUT 0x1D, R0
+  HLT
+
+// R1 = NUL-bisis dize adresi (LDX ile bayt bayt)
+func tputs:
+  MOV R2, R1
+tpl:
+  LDX R0, R2
+  CMP R0, 0
+  JZ tpe
+  OUT 0x1B, R0
+  INC R2
+  JMP tpl
+tpe:
+  MOV R0, 10
+  OUT 0x1B, R0
+  RET
+
+string t_l1 = "TESTOS V1.0";
+string t_l2 = "BOOT FROM SLOT3 FLOPPY";
+string t_l3 = "HELLO FROM GUEST OS";
+string t_l4 = "NO HOST USED";
+string t_l5 = "CHAIN-BOOT OK";

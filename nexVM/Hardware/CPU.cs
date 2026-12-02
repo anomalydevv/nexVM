@@ -75,7 +75,7 @@ namespace nexVM.Hardware
         {
             var g = Gpu;
             int q = p & 0xFF;
-            if (q >= 0x30 && q <= 0x39) return Io.ReadPort(q);
+            if (q >= 0x30 && q <= 0x3A) return Io.ReadPort(q);
             // Metin katmanı (0x19-0x1E) + sistem bilgisi (0x20-0x27): hepsi sanal donanım.
             if (q is >= 0x19 and <= 0x1E && g != null)
             {
@@ -118,7 +118,7 @@ namespace nexVM.Hardware
         public void PortWrite(int p, byte v)
         {
             int q = p & 0xFF;
-            if (q >= 0x30 && q <= 0x39) { Io.WritePort(q, v); return; }
+            if (q >= 0x30 && q <= 0x3A) { Io.WritePort(q, v); return; }
             var g = Gpu;
             if (q is >= 0x19 and <= 0x1D && g != null)
             {
@@ -556,6 +556,8 @@ namespace nexVM.Hardware
                 case Opcode.SETCR:
                     if (Gpu != null) Gpu.ActiveColor = (byte)(Registers[ins.Dst] & 15);
                     break;
+
+                case Opcode.JMPR: PC = Registers[ins.Dst]; break;
 
                 case Opcode.PLOT:
                     if (Gpu is not { GraphicsMode: true }) break;

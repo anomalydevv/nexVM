@@ -41,6 +41,33 @@ ml:
       CALL redraw_all
     } else {
     }
+    if (R0 == 72) {
+      LOAD R1, [tab_state]
+      if (R1 == 1) {
+        CALL sel_up
+        CALL redraw_all
+      } else {
+      }
+    } else {
+    }
+    if (R0 == 80) {
+      LOAD R1, [tab_state]
+      if (R1 == 1) {
+        CALL sel_down
+        CALL redraw_all
+      } else {
+      }
+    } else {
+    }
+    if (R0 == 13) {
+      LOAD R1, [tab_state]
+      if (R1 == 1) {
+        CALL boot_selected
+        CALL redraw_all
+      } else {
+      }
+    } else {
+    }
   } else {
   }
   JMP ml
